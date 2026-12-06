@@ -616,6 +616,8 @@ if (isset($_GET['action'])) {
         // Extinction écran
         if (isset($_GET['screen_off_enabled'])) $cfg['screen_off_enabled'] = (bool)(int)$_GET['screen_off_enabled'];
         if (isset($_GET['screen_off_delay']))   $cfg['screen_off_delay']   = in_array((int)$_GET['screen_off_delay'], [600,900,1200,1800]) ? (int)$_GET['screen_off_delay'] : 600;
+        // Skins saisonniers (Noël, anniversaire) — interrupteur, absent = activés
+        if (isset($_GET['skins_enabled'])) $cfg['skins_enabled'] = (bool)(int)$_GET['skins_enabled'];
         // Nouveautés (TICKET-158) — mêmes valeurs autorisées que scripts/nouveautes.py
         if (isset($_GET['nouveautes_mois']))  $cfg['nouveautes_mois']  = in_array((int)$_GET['nouveautes_mois'], [1,2,3]) ? (int)$_GET['nouveautes_mois'] : 1;
         if (isset($_GET['nouveautes_ordre'])) $cfg['nouveautes_ordre'] = in_array($_GET['nouveautes_ordre'], ['recent','ancien']) ? $_GET['nouveautes_ordre'] : 'recent';
@@ -1290,6 +1292,18 @@ input:checked + .slider:before { transform:translateX(20px); }
         </label>
       </div>
       <p style="font-size:11px;color:var(--muted);margin-top:10px">Coupe le rétroéclairage après inactivité. Premier toucher = rallumage. Géré par <code>hechicero-idle.service</code>.</p>
+      <hr style="border:none;border-top:1px solid #1e293b;margin:16px 0">
+      <div class="card-title">🎄 Skins saisonniers</div>
+      <div style="display:flex;gap:32px;flex-wrap:wrap;align-items:center">
+        <div class="stat" style="margin:0">
+          <span class="stat-l">Activés</span>
+          <label class="toggle-switch">
+            <input type="checkbox" id="skins-enabled" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin-top:10px">Décor de Noël en décembre, anniversaire le 20 novembre. Les désactiver économise de l'énergie (le décor de Noël anime lumières et flocons en continu). Pris en compte par l'écran en 30 s au plus. Aussi réglable depuis l'écran technique caché de l'appareil.</p>
     </div>
 
   </div>
@@ -1604,6 +1618,8 @@ async function loadConfig() {
   // Extinction écran
   document.getElementById('screen-off-enabled').checked = !!(c.screen_off_enabled ?? true);
   document.getElementById('screen-off-delay').value     = String(c.screen_off_delay ?? 600);
+  // Skins saisonniers
+  document.getElementById('skins-enabled').checked      = c.skins_enabled !== false;
   // Nouveautés (TICKET-158)
   document.getElementById('nouveautes-mois').value      = String(c.nouveautes_mois ?? 1);
   document.getElementById('nouveautes-ordre').value     = c.nouveautes_ordre ?? 'recent';
@@ -1621,6 +1637,7 @@ async function saveConfig() {
     sleep_mode:          (document.querySelector('input[name="sleep-mode"]:checked') || {value:'retro'}).value,
     screen_off_enabled:  document.getElementById('screen-off-enabled').checked ? 1 : 0,
     screen_off_delay:    document.getElementById('screen-off-delay').value,
+    skins_enabled:       document.getElementById('skins-enabled').checked ? 1 : 0,
   });
   const btn = document.getElementById('btn-save-adv');
   btn.textContent = r.ok ? '✓ Enregistré' : '✗ Erreur';

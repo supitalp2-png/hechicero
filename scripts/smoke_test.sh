@@ -1164,6 +1164,10 @@ for j in range(i, len(html)):
         if prof == 0: break
 corps = html[i:j]
 lues = set(re.findall(rf"\b{m.group(1)}\.(\w+)", corps))
+# 2026-12-06 : même contrat pour toute la page — `parentalCfg.X` (dont
+# `skins_enabled`, l'interrupteur des skins). Une clé lue mais non émise vaut
+# `undefined`, et `!== false` la prendrait pour « activé » sans rien dire.
+lues |= set(re.findall(r"\bparentalCfg\.(\w+)", html))
 
 b = re.search(r"\$action === 'parental_status'\).*?\n    \}", php, re.S)
 if not b:

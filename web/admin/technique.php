@@ -57,6 +57,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'gain'
     $erreur  = !$r['ok'];
 }
 
+// ── Skins saisonniers (2026-12-06) ────────────────────────────────────────
+// Demande de Thomas : pouvoir couper les skins — et leur coût en énergie — en
+// mobilité, sans téléphone ni accès à l'admin. Même clé que l'admin web
+// (`skins_enabled` dans config.json, absente = activés). Écriture atomique par
+// fichier temporaire puis rename, comme radio.php : config.json est lu à chaud
+// par le kiosque. En revenant à la radio, la page se recharge et applique.
+const CONFIG_KIOSQUE = '/home/thomas/hechicero/web/lecteur/config.json';
+function lire_config_kiosque(): array {
+    $d = json_decode(@file_get_contents(CONFIG_KIOSQUE) ?: '[]', true);
+    return is_array($d) ? $d : [];
+}
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'skins') {
+    $cfg = lire_config_kiosque();
+    if (!$cfg) {
+        $message = "config.json illisible : réglage non modifié.";
+        $erreur  = true;
+    } else {
+        $cfg['skins_enabled'] = ($_POST['valeur'] ?? '1') === '1';
+        $tmp = CONFIG_KIOSQUE . '.tmp';
+        $ok = file_put_contents($tmp, json_encode($cfg,
+                  JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) !== false
+              && rename($tmp, CONFIG_KIOSQUE);
+        $message = $ok
+            ? ($cfg['skins_enabled'] ? 'Skins activés.' : 'Skins désactivés.') . ' Appliqué au retour à la radio.'
+            : "Écriture de config.json impossible (droits ?).";
+        $erreur = !$ok;
+    }
+}
+$skinsActifs = (lire_config_kiosque()['skins_enabled'] ?? true) !== false;
+
 $gain = lire_gain_casque();
 
 /**
@@ -229,6 +259,18 @@ if (!empty($bat['last_updated'])) {
   <div class="note">Ne concerne que le casque, et jamais les haut-parleurs :
     leur limite est un garde-fou auditif. À n'augmenter que si le volume MPD
     est déjà au maximum et que le son reste faible.</div>
+</form>
+
+<form method="post" class="carte">
+  <h2>Skins saisonniers</h2>
+  <input type="hidden" name="action" value="skins">
+  <input type="hidden" name="valeur" value="<?php echo $skinsActifs ? '0' : '1'; ?>">
+  <div class="ligne"><span class="k">État</span>
+    <span class="v"><?php echo $skinsActifs ? 'activés' : 'désactivés'; ?></span></div>
+  <button type="submit" class="<?php echo $skinsActifs ? '' : 'primaire'; ?>">
+    <?php echo $skinsActifs ? 'Désactiver les skins' : 'Activer les skins'; ?></button>
+  <div class="note">Décor de Noël en décembre, anniversaire le 20 novembre. Le décor
+    de Noël anime lumières et flocons en continu : le couper économise la batterie.</div>
 </form>
 
 <div class="carte">

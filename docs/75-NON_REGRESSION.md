@@ -1002,6 +1002,43 @@ podcast de la mauvaise langue, 20 épisodes au plus.
 
 ---
 
+### 🟠 Z16 — Skins saisonniers : une animation se mesure avant de s'adopter
+
+**Le piège** : un décor animé peut être superbe en aperçu et ruineux sur le Pi. Le skin
+de Noël « lumières de fête », première version en CSS (une centaine d'éléments animés),
+a fait passer Chromium de **15 % à 171 % de processeur** et le SoC de 72 à **85 °C**,
+seuil de bridage du Pi 5, dans un boîtier en bois, sur batterie.
+
+**Ce que les mesures ont appris** (`scripts/mesure_skin.sh`, une couche coupée à la fois
+par `?noelfx=…`) :
+
+- en CSS, **aucune couche n'était coupable seule** : chaque élément animé coûtait, et les
+  coûts s'additionnaient (calques composités à 60 i/s). Couper un effet coûteux en
+  apparence (flou, fusion, verre) ne changeait rien ;
+- une fois tout passé dans **deux canvas cadencés** (sprites pré-dessinés), le coupable
+  caché est apparu : le **verre dépoli** (`backdrop-filter`) est recalculé sous chaque
+  carte **à chaque image de ce qui bouge derrière**. D'où le fond à 5 i/s ;
+- le bruit entre deux essais voisins atteint ±15 points : comparer des écarts nets.
+
+**Règles** :
+
+- toute nouvelle animation de skin passe par le moteur canvas (`noelBoucle`, sprites),
+  jamais par une multiplication d'éléments animés en CSS ;
+- ce qui est **sous** du verre dépoli bouge lentement et à basse cadence ;
+- mesurer avec `mesure_skin.sh` avant d'adopter (cible : sans écart net avec l'existant) ;
+- les canvas couvrent tout l'écran, y compris le voile de veille : `pointer-events: none`
+  **obligatoire**, sinon plus aucun réveil au doigt (Z4) ;
+- l'**interrupteur** `skins_enabled` (admin « Veille & son » + écran technique) doit
+  rester lu dans `parental_status` : le smoke test vérifie le contrat page ↔ endpoint pour
+  toute clé `parentalCfg.X`.
+
+**Réglage final (2026-12-06)** : ciel 24 i/s, fond 5 i/s, verre conservé — 53 % contre
+15 % sans skin. Le skin anniversaire (TICKET-079bis) utilise le même moteur et les mêmes
+deux canvas (`#noel-fond`, `#noel-ciel` : un seul skin actif à la fois).
+**Historique** : TICKET-079, TICKET-079bis.
+
+---
+
 ## 5. Dette de test — zones sans garde automatique
 
 Par ordre d'urgence. C'est la liste de travail de ce document.

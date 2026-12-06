@@ -399,19 +399,11 @@
       position: fixed; inset: 0; overflow: hidden;
       pointer-events: none; z-index: 10050;
     }
-    .noel-flake {
-      position: absolute; top: -24px;
-      color: #eef6ff; opacity: 0.85; line-height: 1;
-      text-shadow: 0 0 4px rgba(180,220,255,0.6);
-      animation-name: noel-fall;
-      animation-timing-function: linear;
-      animation-iteration-count: infinite;
-      will-change: transform;
-    }
-    @keyframes noel-fall {
-      from { transform: translate3d(0, -24px, 0); }
-      to   { transform: translate3d(var(--drift, 0px), 110vh, 0); }
-    }
+    /* Le ciel du skin Noël (neige, flocons, traîneau, éclats) est dessiné dans un canvas
+       depuis le 2026-12-06 : voir « Moteur du skin Noël » dans le script. */
+    /* pointer-events:none explicite : ce canvas couvre tout l'écran, y compris le voile
+       de veille ; s'il captait le toucher, plus aucun réveil au doigt (zone Z4). */
+    #noel-snow canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
     /* Bonnet de Noël — plus grand, franchement incliné (coin haut-gauche des jaquettes) */
     .noel-hat {
       position: absolute; top: 0; left: 0;
@@ -422,82 +414,112 @@
       filter: drop-shadow(0 2px 4px rgba(0,0,0,.55));
     }
     .noel-hat.noel-hat-sm { width: 46px; height: 46px; }
-    /* Traîneau : rennes en tête (x haut, sens du déplacement), traîneau tiré derrière.
-       2026-11-20 : trajectoire courbe au lieu d'une ligne droite (demande de Thomas,
-       « plus magique »). Le chemin est un path() calculé en JS à chaque passage
-       (vague montante ou looping, en alternance) ; offset-rotate:auto oriente le
-       traîneau selon la tangente, il pique, remonte, passe sur le dos dans le looping.
-       Visible aussi pendant la veille (z-index au-dessus de #sleep-overlay). */
-    #noel-sled {
-      position: fixed; top: 0; left: 0;
-      width: 320px; pointer-events: none; z-index: 10045;
-      opacity: 0;
-      offset-anchor: 50% 50%;
-      offset-rotate: auto;
-      offset-distance: 0%;
+    /* ── Skin Noël « lumières de fête » (2026-12-06, validé par Thomas sur maquette) ──
+       Inspiré d'un doodle Google : fond très sombre, lumières floues (bokeh) derrière,
+       cartes en verre dépoli devant, titre en lettres de glace, gros flocons cristallins
+       sur trois plans. L'écran normal (hors décembre) n'est pas touché : tout est
+       conditionné à body.skin-noel. */
+    body.skin-noel {
+      background:
+        radial-gradient(120% 90% at 15% 110%, rgba(120, 20, 30, .55), transparent 60%),
+        radial-gradient(90% 70% at 100% 0%, rgba(10, 70, 60, .45), transparent 60%),
+        radial-gradient(70% 60% at 60% 50%, rgba(40, 25, 10, .35), transparent 70%),
+        #07090d;
     }
-    #noel-sled.noel-sled-run {
-      animation: noel-sled-fly 12s cubic-bezier(.4, .1, .6, .9);
+    /* Lumières floues : un canvas SOUS #app (moteur du skin Noël dans le script). */
+    #noel-fond { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    /* Sous le voile de veille, les lumières sont invisibles : retirées du rendu. */
+    body:has(#sleep-overlay.active) #noel-fond { display: none; }
+    /* Verre dépoli : translucide, liseré de givre en haut, reflet en diagonale. */
+    body.skin-noel .pod-card,
+    body.skin-noel .ep-row,
+    body.skin-noel .radio-row,
+    body.skin-noel .btn-back {
+      background: linear-gradient(160deg, rgba(30, 46, 66, .50), rgba(10, 18, 28, .62));
+      border-color: rgba(200, 225, 255, .14);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(235, 245, 255, .32);
+      backdrop-filter: blur(10px) saturate(1.35);
     }
-    @keyframes noel-sled-fly {
-      0%   { offset-distance: 0%;   opacity: 0; }
-      5%   { opacity: 1; }
-      95%  { opacity: 1; }
-      100% { offset-distance: 100%; opacity: 0; }
+    body.skin-noel .ep-row { position: relative; }
+    body.skin-noel .pod-card::before,
+    body.skin-noel .ep-row::before {
+      content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+      border-radius: inherit;
+      background: linear-gradient(115deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,.02) 22%, transparent 40%);
     }
-    /* Poussière d'étoiles semée derrière le traîneau pendant le vol */
-    .noel-sparkle {
-      position: fixed; width: 7px; height: 7px; margin: -3px 0 0 -3px;
-      border-radius: 50%; pointer-events: none; z-index: 10044;
-      background: radial-gradient(circle, #fffbe0 0%, #f0cc58 45%, rgba(240,204,88,0) 72%);
-      animation: noel-sparkle-fade 1.4s ease-out forwards;
+    body.skin-noel .pod-card.webradio {
+      background: linear-gradient(160deg, rgba(70, 46, 12, .52), rgba(24, 15, 4, .66));
+      border-color: rgba(230, 190, 110, .22);
     }
-    @keyframes noel-sparkle-fade {
-      0%   { opacity: 1; transform: translate(0, 0) scale(1); }
-      100% { opacity: 0; transform: translate(var(--dx, 0px), 28px) scale(.2); }
+    body.skin-noel .pod-card.nouveautes {
+      background: linear-gradient(160deg, rgba(12, 60, 66, .50), rgba(4, 18, 21, .64));
+      border-color: rgba(120, 230, 236, .22);
     }
-    /* Guirlande lumineuse — câble en chaînette (cosh) + ampoules clignotantes, en haut de tous
-       les écrans y compris l'écran de veille (z-index au-dessus de #sleep-overlay, 9999) */
-    #noel-garland {
-      position: fixed; top: var(--sb-h); left: 0; right: 0;
-      width: 100%; height: 34px;
-      pointer-events: none; z-index: 10040;
+    body.skin-noel .webradio-art, body.skin-noel .nouv-art { background: transparent; }
+    body.skin-noel #statusbar, body.skin-noel #miniplayer { background: rgba(5, 8, 12, .62); }
+    /* Titre en lettres de glace. */
+    body.skin-noel .s-header .s-title {
+      background: linear-gradient(180deg, #ffffff 0%, #e3f1ff 45%, #9fc6ea 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      filter: drop-shadow(0 0 7px rgba(170, 215, 255, .45));
     }
-    .noel-bulb {
-      filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 0 6px currentColor);
-      animation-name: noel-twinkle;
-      animation-timing-function: ease-in-out;
-      animation-iteration-count: infinite;
-    }
-    @keyframes noel-twinkle {
-      0%, 100% { opacity: 0.4; }
-      50%      { opacity: 1; }
-    }
+    body.skin-noel .fav-heart { z-index: 3; }
+    /* Banc de mesure (?noelfx=verre) : couper le verre dépoli. */
+    body.noel-sans-verre .pod-card, body.noel-sans-verre .ep-row,
+    body.noel-sans-verre .radio-row, body.noel-sans-verre .btn-back { backdrop-filter: none !important; }
+    /* Le <svg> du traîneau ne s'affiche plus : il sert de modèle, converti en image
+       et dessiné dans le canvas du ciel (trajectoire, rotation, poussière d'étoiles). */
+    #noel-sled { display: none; }
+
 
     /* ══════════════════════════════ */
-    /* MODE ANNIVERSAIRE (TICKET-079bis) */
-    /* Actif le 20 novembre uniquement (getMonth()===10 && getDate()===20),  */
-    /* override ?anniv=1/0. Zéro dépendance réseau/CDN.                     */
-    /* Réutilise la même courbe en chaînette que la guirlande de Noël       */
-    /* (fonctions catenaryY/catenaryPoint, génériques).                     */
+    /* MODE ANNIVERSAIRE (TICKET-079bis) — « soirée dorée » (2026-12-06, validé par
+       Thomas sur maquette : « il est parfait »). Même famille que Noël : nuit violine
+       éclairée de rose et d'or, lumières floues (canvas #noel-fond, partagé),
+       cartes en verre dépoli, titre en lettres d'or ; dans le ciel (#noel-ciel,
+       partagé) des confettis métallisés et une écriture au fil d'or. Pas de
+       guirlande : elle est réservée à Noël (Thomas). Actif le 20 novembre, ?anniv=1/0. */
     /* ══════════════════════════════ */
-    /* Confettis : overlay global, visible partout y compris l'écran de veille */
-    #anniv-confetti {
-      position: fixed; inset: 0; overflow: hidden;
-      pointer-events: none; z-index: 10050;
+    body.skin-anniv {
+      background:
+        radial-gradient(120% 90% at 10% 110%, rgba(150, 40, 90, .50), transparent 60%),
+        radial-gradient(90% 70% at 100% 0%, rgba(150, 105, 30, .42), transparent 60%),
+        radial-gradient(70% 60% at 55% 45%, rgba(60, 30, 90, .40), transparent 70%),
+        #0a0712;
     }
-    .anniv-confetti-piece {
-      position: absolute; top: -16px;
-      opacity: 0.9; border-radius: 1px;
-      animation-name: anniv-confetti-fall;
-      animation-timing-function: linear;
-      animation-iteration-count: infinite;
-      will-change: transform;
+    body.skin-anniv .pod-card,
+    body.skin-anniv .ep-row,
+    body.skin-anniv .radio-row,
+    body.skin-anniv .btn-back {
+      background: linear-gradient(160deg, rgba(60, 36, 70, .50), rgba(16, 10, 24, .62));
+      border-color: rgba(255, 225, 200, .15);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 240, 225, .32);
+      backdrop-filter: blur(10px) saturate(1.35);
     }
-    @keyframes anniv-confetti-fall {
-      from { transform: translate3d(0, -16px, 0) rotate(0deg); }
-      to   { transform: translate3d(var(--drift, 0px), 110vh, 0) rotate(var(--spin, 360deg)); }
+    body.skin-anniv .ep-row { position: relative; }
+    body.skin-anniv .pod-card::before,
+    body.skin-anniv .ep-row::before {
+      content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+      border-radius: inherit;
+      background: linear-gradient(115deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,.02) 22%, transparent 40%);
     }
+    body.skin-anniv .pod-card.webradio {
+      background: linear-gradient(160deg, rgba(70, 46, 12, .52), rgba(24, 15, 4, .66));
+      border-color: rgba(230, 190, 110, .22);
+    }
+    body.skin-anniv .pod-card.nouveautes {
+      background: linear-gradient(160deg, rgba(12, 60, 66, .50), rgba(4, 18, 21, .64));
+      border-color: rgba(120, 230, 236, .22);
+    }
+    body.skin-anniv .webradio-art, body.skin-anniv .nouv-art { background: transparent; }
+    body.skin-anniv #statusbar, body.skin-anniv #miniplayer { background: rgba(8, 5, 12, .62); }
+    /* Titre en lettres d'or, le pendant des lettres de glace de Noël. */
+    body.skin-anniv .s-header .s-title {
+      background: linear-gradient(180deg, #fff7dc 0%, #f4d27a 50%, #b8862c 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      filter: drop-shadow(0 0 7px rgba(255, 200, 110, .45));
+    }
+    body.skin-anniv .fav-heart { z-index: 3; }
     /* Chapeau de fête — même principe que le bonnet de Noël (coin incliné des jaquettes) */
     .anniv-hat {
       position: absolute; top: 0; left: 0;
@@ -508,62 +530,6 @@
       filter: drop-shadow(0 2px 4px rgba(0,0,0,.55));
     }
     .anniv-hat.anniv-hat-sm { width: 46px; height: 46px; }
-    /* Banderole "Joyeux Anniversaire / Feliz Cumpleaños" — traverse l'écran
-       régulièrement, Y COMPRIS pendant la veille (2026-11-20, demande de Thomas :
-       elle était sous #sleep-overlay comme le traîneau de Noël, donc invisible la
-       plupart du temps). pointer-events:none, elle ne gêne pas le réveil au doigt. */
-    #anniv-banner {
-      position: fixed; top: 14%; left: -820px;
-      width: max-content; white-space: nowrap;
-      pointer-events: none; z-index: 10045;
-      opacity: 0;
-    }
-    #anniv-banner.anniv-banner-run {
-      animation: anniv-banner-fly 10s linear;
-    }
-    @keyframes anniv-banner-fly {
-      0%   { opacity: 0; transform: translateX(0); }
-      6%   { opacity: 1; }
-      94%  { opacity: 1; }
-      100% { opacity: 0; transform: translateX(calc(100vw + 820px)); }
-    }
-    .anniv-banner-ribbon {
-      position: relative;
-      background: linear-gradient(135deg, #8b2fa0, #c23fae 55%, #8b2fa0);
-      border: 2px solid #f0cc58;
-      border-radius: 10px;
-      padding: 16px 40px;
-      box-shadow: 0 8px 24px rgba(0,0,0,.45);
-    }
-    .anniv-banner-ribbon::before, .anniv-banner-ribbon::after {
-      content: ''; position: absolute; top: 0; width: 0; height: 0;
-      border-top: 26px solid transparent; border-bottom: 26px solid transparent;
-    }
-    .anniv-banner-ribbon::before { left: -20px; border-right: 20px solid #6f2380; }
-    .anniv-banner-ribbon::after  { right: -20px; border-left: 20px solid #6f2380; }
-    .anniv-banner-text {
-      font-family: 'Great Vibes', 'Palatino Linotype', Palatino, serif;
-      font-size: 46px; font-weight: 400; white-space: nowrap;
-    }
-    /* Guirlande de fanions — même câble en chaînette que la guirlande de Noël, avec des
-       petits drapeaux triangulaires à la place des ampoules. overflow:visible car les
-       fanions pendent sous la courbe et dépassent légèrement la hauteur du viewBox. */
-    #anniv-garland {
-      position: fixed; top: var(--sb-h); left: 0; right: 0;
-      width: 100%; height: 34px; overflow: visible;
-      pointer-events: none; z-index: 10040;
-    }
-    .anniv-flag {
-      transform-box: fill-box; transform-origin: 50% 0%;
-      animation-name: anniv-flag-sway;
-      animation-timing-function: ease-in-out;
-      animation-iteration-count: infinite;
-    }
-    @keyframes anniv-flag-sway {
-      0%, 100% { transform: rotate(-5deg); }
-      50%      { transform: rotate(5deg); }
-    }
-
     /* ══════════════════════════════ */
     /* SCREEN 3a — RADIO CATALOG     */
     /* ══════════════════════════════ */
@@ -850,6 +816,8 @@
   <span id="bat-display"></span>
 </div>
 
+<!-- Lumières floues du skin Noël (TICKET-079) : sous #app, peuplées en JS. -->
+<canvas id="noel-fond"></canvas>
 <div id="app">
 
   <!-- ─────────────────────────────── -->
@@ -1153,86 +1121,66 @@
 </div>
 
 <!-- Neige (TICKET-079) — overlay global, flocons injectés en JS -->
-<div id="noel-snow"></div>
-
-<!-- Guirlande lumineuse (TICKET-079) — câble en chaînette (y = cosh(x), x ∈ [-1,1]) + ampoules,
-     tout calculé en JS (initNoelGarland) et injecté dans ces deux groupes. -->
-<svg id="noel-garland" viewBox="0 0 1000 34" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-  <path id="noel-garland-wire" d="" fill="none" stroke="#1c140b" stroke-width="3.5" stroke-linecap="round"/>
-  <path id="noel-garland-wire-hl" d="" fill="none" stroke="#5a4326" stroke-width="1.1" stroke-linecap="round"/>
-  <g id="noel-garland-bulbs"></g>
-</svg>
+<div id="noel-snow"><canvas id="noel-ciel"></canvas></div>
+<!-- Les deux canvas (#noel-fond sous #app, #noel-ciel ici) servent aux DEUX skins,
+     Noël et anniversaire : un seul est actif à la fois. -->
 
 <!-- Traîneau du Père Noël (TICKET-079) — traverse l'écran de temps en temps.
      Rennes positionnés devant (x plus grand = sens du déplacement vers la droite),
      traîneau tiré derrière. -->
+<!-- Traîneau en silhouette d'or (2026-12-06) : patin recourbé, hotte, père Noël barbu,
+     quatre rennes au galop en deux attelages (celui du fond plus petit et pâle),
+     seul le nez du renne de tête est rouge. Le halo est porté par le CSS. -->
 <div id="noel-sled">
-  <svg viewBox="0 0 300 80" xmlns="http://www.w3.org/2000/svg">
-    <!-- poussière magique derrière le traîneau -->
-    <g fill="#f0cc58" opacity=".55">
-      <circle cx="2" cy="52" r="2"/>
-      <circle cx="10" cy="62" r="1.4"/>
-      <circle cx="18" cy="46" r="1.7"/>
+  <svg viewBox="-10 -16 320 92" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="noel-or" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#fff6d6"/><stop offset=".45" stop-color="#f2cf6a"/><stop offset="1" stop-color="#b9812a"/>
+      </linearGradient>
+      <g id="noel-renne" fill="url(#noel-or)" stroke="url(#noel-or)" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 28 Q12 20 30 20 Q46 20 52 24 Q54 30 46 33 Q30 37 14 34 Q8 33 10 28 Z"/>
+        <path d="M44 26 Q50 22 53 14 Q54 10 57 9 L62 11 Q59 14 58 18 Q55 26 50 31 Z"/>
+        <path d="M56 9 Q60 5.5 65 7 Q70 8.5 71 11 Q70 12.8 66 12.6 L60 13.6 Q57 12 56 9 Z"/>
+        <path d="M57.5 8 L54.5 4.5 L59.5 6.5 Z"/>
+        <g fill="none" stroke-width="1.6">
+          <path d="M57 6 Q55 -2 50 -7 M54 -1 L49 -2 M52 -4 L50 -9"/>
+          <path d="M59 5 Q62 -3 66 -6 M62 -1 L66 0"/>
+        </g>
+        <g fill="none" stroke-width="2.6">
+          <path d="M46 31 L55 39 L63 39"/><path d="M41 33 L49 42 L56 44"/>
+          <path d="M17 33 L7 39 L-1 39"/><path d="M21 34 L12 43 L5 46"/>
+          <path d="M10 27 L5 23"/>
+        </g>
+      </g>
+    </defs>
+    <!-- rênes : un fil d'or de la main du père Noël à chaque attelage -->
+    <g stroke="#f2cf6a" stroke-width=".9" fill="none" opacity=".8">
+      <path d="M80 27 Q130 22 182 20"/><path d="M80 27 Q160 30 255 18"/>
     </g>
+    <!-- attelage du fond, plus petit et plus pâle : profondeur -->
+    <use href="#noel-renne" transform="translate(150 -6) scale(.82)" opacity=".55"/>
+    <use href="#noel-renne" transform="translate(228 -10) scale(.82)" opacity=".55"/>
+    <!-- attelage de devant -->
+    <use href="#noel-renne" transform="translate(132 2)"/>
+    <use href="#noel-renne" transform="translate(210 -2)"/>
+    <!-- nez rouge du renne de tête : seule touche de couleur -->
+    <circle cx="279" cy="7.5" r="2.2" fill="#ff4b4b" style="filter:drop-shadow(0 0 3px #ff3030)"/>
     <!-- traîneau -->
-    <path d="M15 62 Q20 36 55 36 L100 36 Q115 36 115 50 L115 62 Q115 66 108 66 L21 66 Q13 66 15 62 Z"
-          fill="#c8102e" stroke="#8a0a1e" stroke-width="2" stroke-linejoin="round"/>
-    <path d="M4 62 Q10 72 24 62" fill="none" stroke="#8a0a1e" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="M20 40 L98 40" stroke="#f0cc58" stroke-width="1.5" opacity=".8"/>
-    <!-- père noël -->
-    <rect x="68" y="30" width="26" height="20" rx="8" fill="#c8102e" stroke="#8a0a1e" stroke-width="1.5"/>
-    <ellipse cx="81" cy="27" rx="7" ry="5" fill="#ffffff"/>
-    <path d="M73 18 Q81 4 90 15 Z" fill="#c8102e" stroke="#8a0a1e" stroke-width="1.5" stroke-linejoin="round"/>
-    <rect x="71" y="16" width="20" height="6" rx="3" fill="#ffffff"/>
-    <circle cx="90" cy="15" r="3" fill="#ffffff"/>
-    <!-- harnais -->
-    <line x1="115" y1="48" x2="148" y2="48" stroke="#c8a050" stroke-width="2"/>
-    <!-- renne 1 (le plus proche du traîneau) -->
-    <g fill="#2a1e08" stroke="#c8a050" stroke-width="1.5" stroke-linejoin="round">
-      <ellipse cx="165" cy="50" rx="20" ry="11"/>
-      <circle cx="190" cy="38" r="8"/>
-      <ellipse cx="200" cy="40" rx="4" ry="3"/>
-      <rect x="150" y="58" width="3.5" height="16"/>
-      <rect x="160" y="58" width="3.5" height="16"/>
-      <rect x="175" y="58" width="3.5" height="16"/>
-      <rect x="183" y="58" width="3.5" height="16"/>
+    <g fill="url(#noel-or)" stroke="#8a5a14" stroke-width=".8" stroke-linejoin="round">
+      <path d="M22 34 Q17 26 24 20 Q28 17 30 18 L29 14.5 L33.5 14.5 L32 18 Q36 17 40 20 Q47 26 44 34 Z"/>  <!-- hotte -->
+      <path d="M54 44 Q50 32 56 26 Q63 22 70 26 Q76 32 75 44 Z"/>                       <!-- père Noël -->
+      <circle cx="63" cy="19.5" r="5.5"/>
+      <path d="M57 17 Q62 5 75 9 L77 13 Q69 9 63 17 Z"/><circle cx="77.5" cy="13.5" r="2.3"/>
+      <path d="M71 31 L81 26 L82 28.5 L72 34 Z"/>                                       <!-- bras -->
+      <path d="M12 58 Q8 40 20 34 L30 34 Q34 44 46 46 L84 46 Q96 44 100 34 Q105 31 105 38 Q103 52 90 58 Z"/>
     </g>
-    <path d="M193 30 L188 14 M193 30 L198 18 M198 18 L203 12" stroke="#c8a050" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-    <circle cx="203" cy="40" r="2.2" fill="#e24b4a"/>
-    <!-- longe entre les deux rennes -->
-    <line x1="185" y1="48" x2="225" y2="48" stroke="#c8a050" stroke-width="1.5"/>
-    <!-- renne 2 (en tête) -->
-    <g fill="#2a1e08" stroke="#c8a050" stroke-width="1.5" stroke-linejoin="round">
-      <ellipse cx="245" cy="50" rx="20" ry="11"/>
-      <circle cx="270" cy="38" r="8"/>
-      <ellipse cx="280" cy="40" rx="4" ry="3"/>
-      <rect x="230" y="58" width="3.5" height="16"/>
-      <rect x="240" y="58" width="3.5" height="16"/>
-      <rect x="255" y="58" width="3.5" height="16"/>
-      <rect x="263" y="58" width="3.5" height="16"/>
+    <path d="M59.5 22 Q63 31 67 22 Q63 24.5 59.5 22 Z" fill="#fff8e2" opacity=".92"/>  <!-- barbe -->
+    <g fill="none" stroke="url(#noel-or)" stroke-width="2.6" stroke-linecap="round">
+      <path d="M2 66 L98 66 Q112 66 113 55 Q113 47 106 49"/>                           <!-- patin -->
+      <path d="M22 58 L22 66 M80 58 L80 66"/>
+      <path d="M2 66 Q-4 66 -3 61"/>
     </g>
-    <path d="M273 30 L268 14 M273 30 L278 18 M278 18 L283 12" stroke="#c8a050" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-    <circle cx="283" cy="40" r="2.2" fill="#e24b4a"/>
   </svg>
-</div>
-
-<!-- Confettis (mode anniversaire, TICKET-079bis) — overlay global, pièces injectées en JS -->
-<div id="anniv-confetti"></div>
-
-<!-- Guirlande de fanions (mode anniversaire) — même câble en chaînette que la guirlande de
-     Noël, drapeaux triangulaires injectés en JS (initAnnivGarland) -->
-<svg id="anniv-garland" viewBox="0 0 1000 34" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-  <path id="anniv-garland-wire" d="" fill="none" stroke="#1c140b" stroke-width="3.5" stroke-linecap="round"/>
-  <path id="anniv-garland-wire-hl" d="" fill="none" stroke="#5a4326" stroke-width="1.1" stroke-linecap="round"/>
-  <g id="anniv-garland-flags"></g>
-</svg>
-
-<!-- Banderole "Joyeux Anniversaire / Feliz Cumpleaños" (mode anniversaire) — traverse
-     l'écran de temps en temps, texte alterné FR/ES à chaque passage (initAnnivBanner) -->
-<div id="anniv-banner">
-  <div class="anniv-banner-ribbon">
-    <span class="anniv-banner-text gv-gold">Joyeux Anniversaire !</span>
-  </div>
 </div>
 
 <script>
@@ -1774,6 +1722,7 @@ function renderNouveautes(lang) {
     row.innerHTML = `
       <div class="ep-thumb-wrap">
         <img class="ep-thumb" src="${escHtml(it.image)}" alt="" loading="lazy" draggable="false">
+        ${skinHatMarkup(true)}
       </div>
       <div class="ep-meta">
         <div class="ep-titre">${escHtml(it.titre)}</div>
@@ -2241,12 +2190,49 @@ async function pollUiRequest() {
   } catch (_) {}
 }
 
+// Démarre les skins de la saison, une seule fois par chargement de page. Toute
+// bascule ultérieure de l'interrupteur recharge la page : les décors se construisent
+// au chargement, et un rechargement ne touche ni à la lecture (MPD est côté serveur)
+// ni au volume.
+function demarrerSkins() {
+  if (skinsDemarres) return;
+  skinsDemarres = true;
+  NOEL_ACTIVE = isNoelActive();
+  ANNIV_ACTIVE = isAnnivActive();
+  document.body.classList.toggle('skin-noel', NOEL_ACTIVE);
+  document.body.classList.toggle('skin-anniv', ANNIV_ACTIVE);
+  document.body.classList.toggle('noel-sans-verre', NOEL_FX_OFF.has('verre'));
+  // Guirlande de Noël retirée le 2026-12-06 (Thomas : « elle donne un effet moche »).
+  if (NOEL_ACTIVE) {
+    if (!NOEL_FX_OFF.has('bokeh')) initNoelFond();
+    initNoelCiel();
+    initNoelPlayerHat();
+  }
+  if (ANNIV_ACTIVE) {
+    if (!NOEL_FX_OFF.has('bokeh')) initNoelFond(ANNIV_PALETTE);
+    initAnnivCiel();
+    initAnnivPlayerHat();
+  }
+  // Une grille déjà affichée avant la décision reçoit ses chapeaux maintenant.
+  if ((NOEL_ACTIVE || ANNIV_ACTIVE) && currentScreen === 'podcasts') renderPodcasts();
+}
+
+function appliquerReglageSkins(actif) {
+  if (!skinsDemarres) { SKINS_ENABLED = actif; demarrerSkins(); return; }
+  if (actif !== SKINS_ENABLED) location.reload();
+}
+
 async function loadParentalConfig() {
   try {
     const r = await fetch('/lecteur/radio.php?action=parental_status');
     parentalCfg = await r.json();
+    // Seulement sur une vraie réponse : une erreur passagère ne doit pas faire
+    // basculer l'interrupteur (et recharger la page en boucle).
+    appliquerReglageSkins(parentalCfg.skins_enabled !== false);
   } catch (_) {
     parentalCfg = { schedule_enabled: false, lang_enabled: false, schedule: {}, languages: ['fr', 'es'] };
+    // Serveur muet au démarrage : on démarre quand même, avec le réglage par défaut.
+    if (!skinsDemarres) demarrerSkins();
   }
   applyParentalRestrictions();
   applySleepConfig(parentalCfg);
@@ -2449,13 +2435,22 @@ async function syncNowPlaying() {
 // Override de test via l'URL : ?noel=1 (forcer actif) / ?noel=0 (forcer inactif)
 // Aucune dépendance réseau/CDN — tout est inline.
 // ═══════════════════════════════════════
+// Interrupteur des skins (2026-12-06) : réglable depuis l'admin (« Veille & son »)
+// et depuis l'écran technique caché, pour couper les skins — et ce qu'ils coûtent
+// en énergie — même en mobilité. Lu dans parental_status (sondé toutes les 30 s) ;
+// tant qu'on ne l'a pas lu, aucun skin ne démarre (voir demarrerSkins()).
+let SKINS_ENABLED = true;
+let skinsDemarres = false;
+
 function isNoelActive() {
   const override = new URLSearchParams(window.location.search).get('noel');
-  if (override === '1') return true;
+  if (override === '1') return true;     // essai explicite : passe outre l'interrupteur
   if (override === '0') return false;
+  if (!SKINS_ENABLED) return false;
   return new Date().getMonth() === 11; // décembre
 }
-const NOEL_ACTIVE = isNoelActive();
+// Décidé par demarrerSkins(), une fois l'interrupteur connu — pas au chargement.
+let NOEL_ACTIVE = false;
 
 // Bonnet plus marqué : forme de cône fléchi + gros pompon, incliné via CSS (.noel-hat).
 // noelHatMarkup(sizeClass) permet une variante plus petite pour les jaquettes d'épisodes
@@ -2470,26 +2465,187 @@ function noelHatMarkup(sizeClass) {
 }
 const NOEL_HAT_SVG = noelHatMarkup('');
 
-function initNoelSnow() {
-  const container = el('noel-snow');
-  if (!container || container.childElementCount) return;
-  const FLAKES = 34;
-  for (let i = 0; i < FLAKES; i++) {
-    const f = document.createElement('span');
-    f.className = 'noel-flake';
-    f.textContent = '❆';
-    const duration = 8 + Math.random() * 10;
-    f.style.left = (Math.random() * 100) + '%';
-    f.style.fontSize = (10 + Math.random() * 16) + 'px';
-    f.style.setProperty('--drift', (Math.random() * 60 - 30) + 'px');
-    f.style.animationDuration = duration + 's';
-    f.style.animationDelay = '-' + (Math.random() * duration) + 's';
-    container.appendChild(f);
-  }
+// ── Moteur du skin Noël « lumières de fête » (2026-12-06) ───────────────────────
+// POURQUOI UN CANVAS. La première version animait une centaine d'éléments en CSS
+// (lumières, flocons, neige, traîneau, poussière). Mesure sur le Pi
+// (scripts/mesure_skin.sh) : Chromium à ~170 % de processeur contre 15 % sans skin,
+// SoC à 85 °C, seuil de bridage du Pi 5. Aucune couche n'était coupable seule :
+// verre dépoli, fusion et filtres ne changeaient rien ; chaque couche ANIMÉE coûtait
+// 20 à 30 % de façon additive — une centaine de calques composités à 60 images/s.
+// Tout est donc dessiné dans DEUX canvas, à cadence réduite :
+//   #noel-fond  SOUS l'interface : les lumières floues, 5 images/s. Elles dérivent
+//               de quelques pixels par seconde : à 5 i/s le pas est inférieur au
+//               pixel, invisible. Et c'est la cadence qui compte le plus : chaque
+//               image du fond oblige le navigateur à recalculer le flou du verre
+//               dépoli sous CHAQUE carte (2e mesure : 84 % avec le verre, 40 % sans,
+//               fond à 15 i/s) ;
+//   #noel-ciel  AU-DESSUS, y compris du voile de veille : guirlande, flocons, neige
+//               fine, traîneau, poussière d'étoiles, éclats — 24 images/s.
+// 3e et dernière mesure (Thomas a arrêté là les optimisations) : sans skin 15 % ·
+// ciel 30 + fond 5 : 82 % · ciel 24 + fond 5 : 53 % · ciel 20 + fond 5 : 67 % ·
+// sans verre : 45 % · fond 15 : 94 %. Retenu : ciel 24, fond 5, verre conservé.
+// Les écarts entre essais voisins (20 vs 24) montrent un bruit de ±15 points :
+// ne pas lire ces chiffres à l'unité près. L'interrupteur des skins (admin et
+// écran technique) reste la vraie économie d'énergie.
+// Chaque élément est pré-dessiné UNE fois dans une petite image (« sprite »), flous
+// et halos compris ; à chaque image on ne fait que les poser.
+//
+// Densités et cadences regroupées ici : si le Pi chauffe, on baisse ces nombres.
+const NOEL_DENSITE = {
+  bokehFlous: 8, bokehNets: 38,
+  floconsDevant: 4, floconsNets: 7, floconsMoyens: 8, neigeFine: 40,
+  eclatToutesLesMs: 700,
+};
+// Banc de mesure : ?noelfx=bokeh,verre,flocons,neige,traineau,eclats,guirlande coupe des
+// couches, ?noelfps=N impose la cadence du ciel, ?noelfond=N celle du fond. La
+// présence de ?noelfx ouvre aussi la grille française (scripts/mesure_skin.sh).
+const NOEL_URL = new URLSearchParams(window.location.search);
+const NOEL_FX_PARAM = NOEL_URL.get('noelfx');
+const NOEL_FX_OFF = new Set((NOEL_FX_PARAM || '').split(',').map(s => s.trim()).filter(Boolean));
+const NOEL_FPS_CIEL = Math.max(5, Math.min(60, parseInt(NOEL_URL.get('noelfps'), 10) || 24));
+const NOEL_FPS_FOND = Math.max(1, Math.min(30, parseInt(NOEL_URL.get('noelfond'), 10) || 5));
+const nAlea = (a, b) => a + Math.random() * (b - a);
+const noelVeille = () => !!getSleepOverlay()?.classList.contains('active');
+
+function noelSprite(w, h, dessin) {
+  const s = document.createElement('canvas');
+  s.width = Math.max(1, Math.ceil(w));
+  s.height = Math.max(1, Math.ceil(h));
+  dessin(s.getContext('2d'), s.width, s.height);
+  return s;
 }
 
-// Trajectoire du traîneau, recalculée à chaque passage sur la taille réelle de
-// l'écran. Deux figures en alternance :
+// Boucle cadencée : requestAnimationFrame (s'arrête seul quand la page est cachée),
+// mais on ne dessine qu'une image sur N.
+function noelBoucle(fps, dessiner) {
+  const pas = 1000 / fps;
+  let dernier = 0;
+  const tick = ts => {
+    requestAnimationFrame(tick);
+    if (ts - dernier < pas - 2) return;
+    dernier = ts;
+    dessiner(ts / 1000);
+  };
+  requestAnimationFrame(tick);
+}
+
+function noelCanvas(id) {
+  const c = el(id);
+  if (!c) return null;
+  c.width = window.innerWidth;
+  c.height = window.innerHeight;
+  return { ctx: c.getContext('2d'), W: c.width, H: c.height };
+}
+
+// Va-et-vient doux entre 0 et 1 (l'équivalent d'un `alternate ease-in-out`).
+const noelVaVient = (t, periode, phase) => (1 - Math.cos(2 * Math.PI * (t / (2 * periode) + phase))) / 2;
+
+// ── Le fond : lumières floues ────────────────────────────────────────────────────
+const NOEL_PALETTE = ['255,70,70', '255,170,60', '255,120,70', '60,210,130', '40,190,200', '250,215,110', '220,40,60'];
+// Lumières de fête de l'anniversaire : or, champagne, rose, violet, turquoise.
+const ANNIV_PALETTE = ['255,200,90', '255,230,170', '255,110,170', '170,110,255', '60,210,210', '255,150,90'];
+
+function initNoelFond(pal = NOEL_PALETTE) {
+  const cv = noelCanvas('noel-fond');
+  if (!cv) return;
+  const total = NOEL_DENSITE.bokehFlous + NOEL_DENSITE.bokehNets;
+  const lumieres = [];
+  for (let i = 0; i < total; i++) {
+    const c = pal[i % pal.length], net = i >= NOEL_DENSITE.bokehFlous;
+    const s = net ? nAlea(26, 96) : nAlea(160, 280), marge = net ? 2 : 14;
+    // Disque à bord plus vif (objectif grand ouvert) ou grande tache très floue.
+    const sp = noelSprite(s + 2 * marge, s + 2 * marge, (g, w, h) => {
+      const r = s / 2, cx = w / 2, cy = h / 2;
+      const grad = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+      if (net) {
+        grad.addColorStop(0, `rgba(${c},.45)`); grad.addColorStop(.79, `rgba(${c},.45)`);
+        grad.addColorStop(.89, `rgba(${c},.85)`); grad.addColorStop(1, `rgba(${c},0)`);
+      } else {
+        g.filter = 'blur(6px)';
+        grad.addColorStop(0, `rgba(${c},.75)`); grad.addColorStop(.54, `rgba(${c},.35)`);
+        grad.addColorStop(1, `rgba(${c},0)`);
+      }
+      g.fillStyle = grad;
+      g.beginPath(); g.arc(cx, cy, r, 0, 2 * Math.PI); g.fill();
+    });
+    lumieres.push({
+      sp, x: nAlea(-.06, 1) * cv.W - marge, y: nAlea(-.06, .96) * cv.H - marge,
+      dx: nAlea(-50, 50), dy: nAlea(-35, 35), pd: nAlea(18, 34), pb: nAlea(4, 9),
+      ph: Math.random(), o1: net ? nAlea(.30, .45) : nAlea(.16, .24), o2: net ? nAlea(.55, .85) : nAlea(.30, .42),
+    });
+  }
+  const { ctx, W, H } = cv;
+  ctx.globalCompositeOperation = 'screen';
+  noelBoucle(NOEL_FPS_FOND, t => {
+    if (noelVeille()) return;                     // invisible sous le voile : on ne dessine pas
+    ctx.clearRect(0, 0, W, H);
+    for (const l of lumieres) {
+      const p = noelVaVient(t, l.pd, l.ph), q = noelVaVient(t, l.pb, l.ph);
+      ctx.globalAlpha = l.o1 + (l.o2 - l.o1) * q;
+      ctx.drawImage(l.sp, l.x + l.dx * p, l.y + l.dy * p);
+    }
+  });
+}
+
+// ── Le ciel : flocons, neige, traîneau, poussière, éclats ────────────────────────
+// Flocon cristallin à six branches ramifiées, dessiné dans un sprite carré.
+function noelFloconSprite(s, flou, halo) {
+  const marge = Math.ceil(flou * 3 + (halo ? 6 : 1));
+  return noelSprite(s + 2 * marge, s + 2 * marge, (g, w) => {
+    const k = s / 100;
+    g.translate(w / 2, w / 2);
+    if (flou) g.filter = `blur(${flou}px)`;
+    if (halo) { g.shadowColor = 'rgba(200,230,255,.75)'; g.shadowBlur = 4; }
+    g.strokeStyle = '#f4faff'; g.fillStyle = '#f4faff';
+    g.lineWidth = Math.max(1, 3.2 * k); g.lineCap = 'round';
+    for (let a = 0; a < 6; a++) {
+      g.save(); g.rotate(a * Math.PI / 3);
+      g.beginPath();
+      g.moveTo(0, 0); g.lineTo(0, -44 * k);
+      for (const [y0, y1, dx] of [[-16, -26, 10], [-30, -38, 8]]) {
+        g.moveTo(0, y0 * k); g.lineTo(-dx * k, y1 * k);
+        g.moveTo(0, y0 * k); g.lineTo(dx * k, y1 * k);
+      }
+      g.stroke(); g.restore();
+    }
+    g.beginPath(); g.arc(0, 0, 5 * k, 0, 2 * Math.PI); g.fill();
+  });
+}
+
+const NOEL_POINT_OR = noelSprite(12, 12, (g, w) => {
+  const grad = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+  grad.addColorStop(0, '#fffbe0'); grad.addColorStop(.45, '#f0cc58'); grad.addColorStop(.72, 'rgba(240,204,88,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, w, w);
+});
+const NOEL_ECLAT = noelSprite(22, 22, (g, w) => {
+  const c = w / 2;
+  g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 1.2;
+  g.beginPath(); g.moveTo(0, c); g.lineTo(w, c); g.moveTo(c, 0); g.lineTo(c, w); g.stroke();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(c, c, 1.8, 0, 2 * Math.PI); g.fill();
+  g.globalCompositeOperation = 'destination-in';          // estompe les branches vers le bout
+  const m = g.createRadialGradient(c, c, 0, c, c, c);
+  m.addColorStop(.3, '#000'); m.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = m; g.fillRect(0, 0, w, w);
+});
+
+// Le traîneau : le <svg> de #noel-sled converti en image, halo doré compris.
+function noelSpriteTraineau(pret) {
+  const svg = el('noel-sled')?.querySelector('svg');
+  if (!svg) return;
+  const larg = 330, haut = Math.round(larg * 92 / 320), marge = 26;
+  const img = new Image();
+  img.onload = () => pret(noelSprite(larg + 2 * marge, haut + 2 * marge, g => {
+    g.shadowColor = 'rgba(255,190,90,.35)'; g.shadowBlur = 18;
+    g.drawImage(img, marge, marge, larg, haut);
+    g.shadowColor = 'rgba(255,210,120,.7)'; g.shadowBlur = 6;
+    g.drawImage(img, marge, marge, larg, haut);
+  }));
+  const src = new XMLSerializer().serializeToString(svg);
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(src);
+}
+
+// Trajectoire du traîneau, recalculée à chaque vol sur la taille réelle de l'écran.
+// Deux figures en alternance :
 //   · vague : décolle en bas à gauche, ondule en montant, file vers le ciel ;
 //   · looping : plane, fait une boucle complète au milieu, repart vers le ciel.
 // La boucle est faite de deux demi-cercles de Bézier (contrôles à 4r/3).
@@ -2502,7 +2658,7 @@ function noelSledPath(n) {
            `S ${W + m * 0.6} ${-H * 0.05}, ${W + m} ${-H * 0.15}`;
   }
   // r à 24 % de la hauteur : sur 1024×600 la boucle fait ~290 px, à peine moins
-  // que le traîneau (320 px). Plus petite, il tournerait sur lui-même.
+  // que le traîneau (330 px). Plus petite, il tournerait sur lui-même.
   const cx = W * 0.5, cy = H * 0.45, r = Math.min(W, H) * 0.24, k = r * 4 / 3;
   return `M ${-m} ${H * 0.30} ` +
          `C ${W * 0.15} ${H * 0.20}, ${W * 0.30} ${cy + r}, ${cx} ${cy + r} ` +
@@ -2511,117 +2667,390 @@ function noelSledPath(n) {
          `C ${W * 0.70} ${cy + r}, ${W * 0.85} ${H * 0.10}, ${W + m} ${-H * 0.12}`;
 }
 
-function initNoelSled() {
-  const sled = el('noel-sled');
-  if (!sled) return;
-  let passage = 0, prev = null, sparkleTimer = null;
+// Échantillonne une trajectoire en 360 points (position + angle), une fois par vol :
+// aucun calcul de courbe pendant le vol lui-même.
+function noelEchantillons(d) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('style', 'position:absolute;width:0;height:0;overflow:hidden');
+  const p = document.createElementNS(ns, 'path');
+  p.setAttribute('d', d);
+  svg.appendChild(p); document.body.appendChild(svg);
+  const L = p.getTotalLength(), N = 360, pts = [];
+  for (let i = 0; i <= N; i++) { const q = p.getPointAtLength(L * i / N); pts.push([q.x, q.y]); }
+  svg.remove();
+  return pts.map((q, i) => {
+    const a = pts[Math.max(0, i - 2)], b = pts[Math.min(N, i + 2)];
+    return { x: q[0], y: q[1], ang: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+  });
+}
 
-  // Sème deux grains de poussière d'étoiles à l'arrière du traîneau. Le sens de
-  // marche se déduit de la position précédente : l'arrière est à 120 px derrière
-  // le centre, dans la direction opposée au mouvement (marche aussi dans le looping).
-  function sparkle() {
-    const r = sled.getBoundingClientRect();
-    const c = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    if (prev) {
-      const dx = c.x - prev.x, dy = c.y - prev.y, d = Math.hypot(dx, dy) || 1;
-      const x = c.x - dx / d * 120, y = c.y - dy / d * 120;
-      for (let i = 0; i < 2; i++) {
-        const s = document.createElement('div');
-        s.className = 'noel-sparkle';
-        s.style.left = (x + (Math.random() - 0.5) * 18) + 'px';
-        s.style.top  = (y + (Math.random() - 0.5) * 18) + 'px';
-        s.style.setProperty('--dx', ((Math.random() - 0.5) * 30).toFixed(0) + 'px');
-        s.addEventListener('animationend', () => s.remove());
-        document.body.appendChild(s);
+// ── La guirlande (2026-12-06) ─────────────────────────────────────────────────
+// Le petit y tient ; papa la trouvait moche. L'ancienne : un câble tendu d'un bord
+// à l'autre, des pastilles plates qui clignotaient — un décor de cuisine posé sur un
+// fond de cinéma. Celle-ci est pensée comme les lumières du fond :
+//   · trois festons qui retombent en chaînette, accrochés par de petits nœuds d'or ;
+//   · un fil sombre et fin, presque invisible : on ne voit que la lumière ;
+//   · des ampoules de verre à l'ancienne, culot bronze, reflet, halo coloré ;
+//   · pas de clignotement : chaque ampoule « respire » lentement, à son rythme, et
+//     scintille de temps en temps.
+// Fil, nœuds et ampoules sont pré-dessinés une fois ; à chaque image on ne fait que
+// poser une vingtaine d'images et moduler leur éclat. Dessinée dans le ciel, donc
+// aussi par-dessus le voile de veille : une guirlande allumée la nuit, comme à la
+// maison.
+function noelGuirlande(W) {
+  const haut = 31, creux = 15, festons = 3, parFeston = 7;
+  const pal = ['255,70,70', '255,170,60', '60,210,130', '40,190,200', '250,215,110'];
+  const ch = u => (Math.cosh(1) - Math.cosh(u)) / (Math.cosh(1) - 1);   // 1 au milieu, 0 aux bouts
+  const larg = W / festons;
+  const yDe = x => {
+    const k = Math.min(festons - 1, Math.floor(x / larg));
+    const u = ((x - k * larg) / larg) * 2 - 1;
+    return haut + creux * ch(u);
+  };
+
+  // Fil + nœuds, une seule image pour toute la largeur.
+  const fil = noelSprite(W, haut + creux + 24, g => {
+    g.strokeStyle = 'rgba(28,22,14,.95)'; g.lineWidth = 1.6;
+    g.beginPath();
+    for (let x = 0; x <= W; x += 2) { const y = yDe(x); x ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+    g.strokeStyle = 'rgba(110,88,52,.55)'; g.lineWidth = .6;           // reflet sur le fil
+    g.beginPath();
+    for (let x = 0; x <= W; x += 2) { const y = yDe(x) - .6; x ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+    for (let k = 1; k < festons; k++) {                                 // nœuds d'or
+      const x = k * larg, y = haut;
+      const or = g.createLinearGradient(0, y - 6, 0, y + 9);
+      or.addColorStop(0, '#fff3c4'); or.addColorStop(.5, '#e8c15a'); or.addColorStop(1, '#a8741f');
+      g.fillStyle = or;
+      g.beginPath(); g.ellipse(x - 5, y - 1, 5, 3.2, -.35, 0, 2 * Math.PI); g.fill();
+      g.beginPath(); g.ellipse(x + 5, y - 1, 5, 3.2, .35, 0, 2 * Math.PI); g.fill();
+      g.beginPath(); g.moveTo(x - 1.5, y); g.lineTo(x - 4, y + 9); g.lineTo(x - 1, y + 7.5); g.fill();
+      g.beginPath(); g.moveTo(x + 1.5, y); g.lineTo(x + 4, y + 9); g.lineTo(x + 1, y + 7.5); g.fill();
+      g.beginPath(); g.arc(x, y, 2.2, 0, 2 * Math.PI); g.fill();
+    }
+  });
+
+  // Une ampoule de verre (corps) et son halo, par couleur.
+  const sprites = {};
+  pal.forEach(c => {
+    const corps = noelSprite(14, 22, (g, w) => {
+      const cx = w / 2;
+      g.fillStyle = '#5a4526'; g.fillRect(cx - 2.6, 1, 5.2, 4.5);         // culot bronze
+      g.fillStyle = 'rgba(255,230,170,.35)'; g.fillRect(cx - 2.6, 1, 1.4, 4.5);
+      const verre = g.createRadialGradient(cx - 1.2, 10, .5, cx, 12, 7);
+      verre.addColorStop(0, '#ffffff'); verre.addColorStop(.25, `rgba(${c},1)`);
+      verre.addColorStop(1, `rgba(${c},.85)`);
+      g.fillStyle = verre;
+      g.beginPath();                                                     // goutte
+      g.moveTo(cx, 5.5);
+      g.bezierCurveTo(cx + 5.5, 8, cx + 5.2, 17, cx, 20.5);
+      g.bezierCurveTo(cx - 5.2, 17, cx - 5.5, 8, cx, 5.5);
+      g.fill();
+      g.fillStyle = 'rgba(255,255,255,.65)';                             // reflet
+      g.beginPath(); g.ellipse(cx - 1.8, 10.5, 1, 2.6, -.25, 0, 2 * Math.PI); g.fill();
+    });
+    const halo = noelSprite(56, 56, (g, w) => {
+      const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+      r.addColorStop(0, `rgba(${c},.75)`); r.addColorStop(.25, `rgba(${c},.32)`);
+      r.addColorStop(1, `rgba(${c},0)`);
+      g.fillStyle = r; g.fillRect(0, 0, w, w);
+    });
+    sprites[c] = { corps, halo };
+  });
+
+  const ampoules = [];
+  let n = 0;
+  for (let k = 0; k < festons; k++) {
+    for (let i = 1; i <= parFeston; i++) {
+      const x = k * larg + i * larg / (parFeston + 1), y = yDe(x);
+      const pente = (yDe(x + 1) - yDe(x - 1)) / 2;
+      ampoules.push({
+        x, y, ang: Math.atan(pente) * .45,           // pend surtout vers le bas, un peu de biais
+        sp: sprites[pal[n++ % pal.length]],
+        periode: nAlea(2.6, 5.2), phase: Math.random() * 2 * Math.PI,
+        eclat: nAlea(6, 14), decal: Math.random() * 14,   // un scintillement toutes les 6-14 s
+      });
+    }
+  }
+
+  return function dessiner(ctx, t) {
+    ctx.globalAlpha = 1;
+    ctx.drawImage(fil, 0, 0);
+    for (const a of ampoules) {
+      // Respiration lente + scintillement bref, jamais d'extinction franche.
+      let b = .62 + .38 * (.5 + .5 * Math.sin(2 * Math.PI * t / a.periode + a.phase));
+      const s = (t + a.decal) % a.eclat;
+      if (s < .35) b = Math.min(1.25, b + .6 * Math.sin(Math.PI * s / .35));
+      ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(a.ang);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = Math.min(1, .55 * b);
+      ctx.drawImage(a.sp.halo, -28, -16);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = Math.min(1, .7 + .3 * b);
+      ctx.drawImage(a.sp.corps, -7, -1);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  };
+}
+
+function initNoelCiel() {
+  const cv = noelCanvas('noel-ciel');
+  if (!cv) return;
+  const guirlande = NOEL_FX_OFF.has('guirlande') ? null : noelGuirlande(cv.W);
+  const { ctx, W, H } = cv, D = NOEL_DENSITE;
+  const tombants = [];
+
+  // Flocons sur trois plans. Tailles divisées par deux le 2026-12-06 (Thomas :
+  // « au moins 50 % »). Répartition en couloirs — un flocon par tranche de largeur,
+  // phases de chute étalées — car le tirage libre les regroupait au milieu.
+  const plans = NOEL_FX_OFF.has('flocons') ? [] : [
+    // [nombre, taille min, max, opacité min, max, flou px, halo]
+    [D.floconsDevant, 60, 95, .36, .52, 3,  false],   // devant, hors mise au point
+    [D.floconsNets,   25, 45, .55, .85, 0,  true],    // gros et nets
+    [D.floconsMoyens, 14, 22, .45, .70, .4, false],   // moyens, un peu doux
+  ];
+  plans.forEach(([n, a, b, o1, o2, flou, halo]) => {
+    for (let i = 0; i < n; i++) {
+      const s = nAlea(a, b), duree = nAlea(16, 30);
+      tombants.push({
+        sp: noelFloconSprite(s, flou, halo), x: (i + nAlea(.15, .85)) / n * W,
+        alpha: nAlea(o1, o2), duree, phase: (i + Math.random()) / n * duree,
+        derive: nAlea(-60, 60), tour: nAlea(-200, 200) * Math.PI / 180,
+      });
+    }
+  });
+  if (!NOEL_FX_OFF.has('neige')) {
+    for (let i = 0; i < D.neigeFine; i++) {
+      const s = nAlea(1.5, 4), duree = nAlea(10, 22);
+      tombants.push({
+        sp: noelSprite(s + 4, s + 4, (g, w) => {
+          g.filter = 'blur(.6px)'; g.fillStyle = '#fff';
+          g.beginPath(); g.arc(w / 2, w / 2, s / 2, 0, 2 * Math.PI); g.fill();
+        }),
+        x: nAlea(0, 1) * W, alpha: nAlea(.35, .85), duree, phase: nAlea(0, duree),
+        derive: nAlea(-30, 30), tour: 0,
+      });
+    }
+  }
+
+  // Traîneau : vol de 11 s, puis 3 à 8 s d'attente (un départ toutes les 15-20 s),
+  // premier vol à 5 s. Accélère au départ, ralentit à l'arrivée.
+  let traineau = null, vol = null, nVol = 0, prochainVol = null, derniereSemence = 0;
+  const VOL_S = 11;
+  if (!NOEL_FX_OFF.has('traineau')) noelSpriteTraineau(sp => { traineau = sp; });
+  const poussiere = [], eclats = [];
+
+  if (!NOEL_FX_OFF.has('eclats')) {
+    setInterval(() => {
+      if (noelVeille()) return;
+      const cartes = [...document.querySelectorAll('.pod-card, .ep-row')].filter(c => c.offsetParent);
+      if (!cartes.length) return;
+      const k = cartes[Math.floor(Math.random() * cartes.length)].getBoundingClientRect();
+      if (k.bottom < 0 || k.top > H) return;
+      const haut = Math.random() < .5;
+      eclats.push({
+        x: haut ? k.left + nAlea(10, k.width - 10) : k.right - nAlea(4, 12),
+        y: haut ? k.top + nAlea(2, 6) : k.top + nAlea(10, k.height * .6),
+        ne: performance.now() / 1000,
+      });
+    }, D.eclatToutesLesMs);
+  }
+
+  noelBoucle(NOEL_FPS_CIEL, t => {
+    ctx.clearRect(0, 0, W, H);
+    if (guirlande) guirlande(ctx, t);     // d'abord : les flocons passent devant
+
+    for (const f of tombants) {
+      const p = ((t + f.phase) % f.duree) / f.duree;
+      const w = f.sp.width;
+      const x = f.x + f.derive * p, y = -w + p * (H + 2 * w);
+      ctx.globalAlpha = f.alpha;
+      if (f.tour) {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(f.tour * p);
+        ctx.drawImage(f.sp, -w / 2, -w / 2); ctx.restore();
+      } else {
+        ctx.drawImage(f.sp, x - w / 2, y - w / 2);
       }
     }
-    prev = c;
-  }
 
-  function run() {
-    sled.style.offsetPath = `path("${noelSledPath(passage++)}")`;
-    prev = null;
-    sled.classList.add('noel-sled-run');
-    sparkleTimer = setInterval(sparkle, 70);
-    sled.addEventListener('animationend', function onEnd(e) {
-      if (e.target !== sled) return;   // une animation interne ne doit pas clore le vol
-      sled.removeEventListener('animationend', onEnd);
-      clearInterval(sparkleTimer);
-      sled.classList.remove('noel-sled-run');
-      scheduleNext(false);
+    if (traineau) {
+      if (!vol && prochainVol === null) prochainVol = t + 5;
+      if (!vol && t >= prochainVol) {
+        vol = { pts: noelEchantillons(noelSledPath(nVol++)), debut: t };
+      }
+      if (vol) {
+        const tau = (t - vol.debut) / VOL_S;
+        if (tau >= 1) {
+          vol = null; prochainVol = t + nAlea(3, 8);
+        } else {
+          const u = (1 - Math.cos(Math.PI * tau)) / 2;
+          const q = vol.pts[Math.round(u * (vol.pts.length - 1))];
+          ctx.globalAlpha = tau < .05 ? tau / .05 : tau > .95 ? (1 - tau) / .05 : 1;
+          ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.ang);
+          ctx.drawImage(traineau, -traineau.width / 2, -traineau.height / 2);
+          ctx.restore();
+          if (t - derniereSemence > .07) {        // poussière d'étoiles à l'arrière
+            derniereSemence = t;
+            for (let i = 0; i < 2; i++) {
+              poussiere.push({
+                x: q.x - Math.cos(q.ang) * 150 + nAlea(-9, 9),
+                y: q.y - Math.sin(q.ang) * 150 + nAlea(-9, 9),
+                dx: nAlea(-15, 15), ne: t,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    for (let i = poussiere.length - 1; i >= 0; i--) {
+      const g = poussiere[i], k = (t - g.ne) / 1.4;
+      if (k >= 1) { poussiere.splice(i, 1); continue; }
+      const e = 1 - (1 - k) * (1 - k), sc = 1 - .8 * e, w = 12 * sc;
+      ctx.globalAlpha = 1 - e;
+      ctx.drawImage(NOEL_POINT_OR, g.x + g.dx * e - w / 2, g.y + 28 * e - w / 2, w, w);
+    }
+
+    const maintenant = performance.now() / 1000;
+    for (let i = eclats.length - 1; i >= 0; i--) {
+      const g = eclats[i], k = (maintenant - g.ne) / 1.6;
+      if (k >= 1) { eclats.splice(i, 1); continue; }
+      const montee = k < .45 ? k / .45 : (1 - k) / .55;
+      const sc = k < .45 ? .2 + .8 * montee : .3 + .7 * montee, w = 22 * sc;
+      ctx.globalAlpha = montee;
+      ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(k * Math.PI / 2);
+      ctx.drawImage(NOEL_ECLAT, -w / 2, -w / 2, w, w); ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  });
+}
+
+// ── Le ciel de l'anniversaire « soirée dorée » (2026-12-06) ─────────────────────
+// Validé sur maquette par Thomas. Même moteur que Noël (sprites + boucle cadencée,
+// même canvas #noel-ciel), deux éléments :
+//   · des confettis métallisés — lamelles et petits carrés de feuille d'or, de rose,
+//     d'argent, de violet et de turquoise qui tombent en tournoyant. Le basculement
+//     (largeur qui se contracte) et l'éclat qui suit l'angle font le reflet de la
+//     feuille de métal. Trois plans, comme les flocons : gros et flous devant ;
+//   · une écriture au fil d'or : une étincelle de cierge magique trace « Joyeux
+//     anniversaire ! », puis « ¡Feliz cumpleaños! » au passage suivant, en Great
+//     Vibes ; le texte brille puis s'efface. Toutes les 15 à 20 s, la 1re à 5 s.
+//     Un halo sombre sous les lettres les garde lisibles sur les jaquettes.
+// Pas de guirlande : réservée à Noël (Thomas). Coupables par ?noelfx=confettis,ecriture.
+function initAnnivCiel() {
+  const cv = noelCanvas('noel-ciel');
+  if (!cv) return;
+  const { ctx, W, H } = cv;
+
+  const FEUILLES = [['#fff1c1', '#e2b44a', '#9c6a1c'], ['#ffe0ea', '#f08fb0', '#a8466c'],
+                    ['#ffffff', '#cfd6e2', '#7d8696'], ['#efe1ff', '#b28cf2', '#6b46b8'],
+                    ['#e2fffd', '#6fdcd8', '#2a8f8c']];
+  const feuille = (w, h, [a, b, c], flou) => noelSprite(w + 10, h + 10, g => {
+    if (flou) g.filter = `blur(${flou}px)`;
+    const gr = g.createLinearGradient(5, 5, 5 + w, 5 + h);
+    gr.addColorStop(0, a); gr.addColorStop(.5, b); gr.addColorStop(1, c);
+    g.fillStyle = gr; g.fillRect(5, 5, w, h);
+  });
+  const confettis = [];
+  const plans = NOEL_FX_OFF.has('confettis') ? [] : [
+    // [nombre, longueur min, max, opacité, flou px]
+    [6, 16, 28, .5, 3],      // devant, hors mise au point
+    [34, 6, 12, .9, 0],      // nets
+    [26, 3.5, 6, .75, .3],   // au fond
+  ];
+  plans.forEach(([n, a, b, o, flou]) => {
+    for (let i = 0; i < n; i++) {
+      const lamelle = Math.random() < .55, L = nAlea(a, b), d = nAlea(9, 18);
+      confettis.push({
+        sp: feuille(lamelle ? L * .35 : L * .8, L, FEUILLES[Math.floor(Math.random() * FEUILLES.length)], flou),
+        x: (i + nAlea(.1, .9)) / n * W, d, ph: (i + Math.random()) / n * d,
+        sway: nAlea(10, 34), sw: nAlea(1.5, 3.5), rot: nAlea(-3, 3), flip: nAlea(2, 6), o,
+      });
+    }
+  });
+
+  const MOTS = ['Joyeux anniversaire !', '¡Feliz cumpleaños!'];
+  const POLICE = '74px "Great Vibes"';
+  const texte = m => {
+    const mesure = document.createElement('canvas').getContext('2d');
+    mesure.font = POLICE;
+    const w = Math.ceil(mesure.measureText(m).width) + 60;
+    return noelSprite(w, 120, g => {
+      g.font = POLICE; g.textBaseline = 'middle';
+      g.shadowColor = 'rgba(0,0,0,.9)'; g.shadowBlur = 22; g.fillStyle = 'rgba(10,6,16,.85)';
+      g.fillText(m, 30, 62); g.fillText(m, 30, 62);               // halo sombre : lisibilité
+      const or = g.createLinearGradient(0, 22, 0, 98);
+      or.addColorStop(0, '#fff8e0'); or.addColorStop(.45, '#f6d47a'); or.addColorStop(1, '#c08a2e');
+      g.shadowColor = 'rgba(255,190,90,.75)'; g.shadowBlur = 14; g.fillStyle = or;
+      g.fillText(m, 30, 62);
+      g.shadowBlur = 0; g.fillText(m, 30, 62);
     });
-  }
+  };
+  const etincelle = noelSprite(10, 10, (g, w) => {
+    const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    r.addColorStop(0, '#fff'); r.addColorStop(.35, '#ffe08a'); r.addColorStop(1, 'rgba(255,170,60,0)');
+    g.fillStyle = r; g.fillRect(0, 0, w, w);
+  });
+  const ecriture = !NOEL_FX_OFF.has('ecriture');
+  let ecrit = null, nMot = 0, prochain = null;
+  const gerbe = [];
 
-  // Comme la banderole d'anniversaire : premier vol à 5 s, puis un départ toutes
-  // les 15-20 s (vol de 12 s, donc 3-8 s d'attente après l'atterrissage).
-  function scheduleNext(premier) {
-    setTimeout(run, premier ? 5000 : 3000 + Math.random() * 5000);
-  }
-  scheduleNext(true);
-}
+  noelBoucle(NOEL_FPS_CIEL, t => {
+    ctx.clearRect(0, 0, W, H);
 
-// Guirlande lumineuse — câble tendu entre deux points = une chaînette, y = cosh(x)
-// (Thomas s'en souvenait bien). x normalisé entre -1 et 1 sur toute la largeur,
-// y = cosh(x) est minimal au centre (0 → cosh(0)=1, point le plus bas du câble) et
-// maximal aux bords (±1 → cosh(1)≈1.543, points d'accroche) — converti en coordonnées
-// SVG (y vers le bas) puis mis à l'échelle sur la hauteur du viewBox. Hauteur de
-// viewBox volontairement faible (34) par rapport à la largeur (1000) pour un rendu
-// "tendu" plutôt qu'un gros U mou.
-const NOEL_GARLAND_COLORS = ['#3dba6a', '#f5c842', '#f5a623', '#00c8ff', '#e24b4a'];
-// Chaînette (câble tendu entre deux points, y = cosh(x)) — géométrie générique
-// partagée par la guirlande de Noël (ampoules) et la guirlande anniversaire (fanions).
-const GARLAND_W = 1000;
-const GARLAND_H = 26; // affaissement max en unités de viewBox (viewBox total: 34)
+    for (const c of confettis) {
+      const p = ((t + c.ph) % c.d) / c.d, y = -30 + p * (H + 60);
+      const x = c.x + Math.sin(t / c.sw * 2 + c.ph) * c.sway;
+      const f = Math.cos(t * c.flip + c.ph);
+      ctx.globalAlpha = c.o * (.45 + .55 * Math.abs(f));          // brille quand elle fait face
+      ctx.save(); ctx.translate(x, y); ctx.rotate(t * c.rot + c.ph); ctx.scale(Math.max(.08, Math.abs(f)), 1);
+      ctx.drawImage(c.sp, -c.sp.width / 2, -c.sp.height / 2); ctx.restore();
+    }
 
-function catenaryY(xNorm) {
-  const coshMax = Math.cosh(1);
-  return GARLAND_H * (coshMax - Math.cosh(xNorm)) / (coshMax - 1);
-}
-function catenaryPoint(xNorm) {
-  return { x: (xNorm + 1) / 2 * GARLAND_W, y: catenaryY(xNorm) };
-}
-// Construit le tracé (attribut "d") du câble : nombreux points échantillonnés le long
-// de la chaînette reliés par des segments (courbe assez plate pour rester lisse même
-// en lignes droites). Partagé par les deux guirlandes.
-function catenaryWireD() {
-  const SAMPLES = 60;
-  let d = '';
-  for (let i = 0; i < SAMPLES; i++) {
-    const xNorm = -1 + (2 * i) / (SAMPLES - 1);
-    const p = catenaryPoint(xNorm);
-    d += (i === 0 ? 'M' : ' L') + p.x.toFixed(1) + ',' + p.y.toFixed(1);
-  }
-  return d;
-}
+    if (ecriture) {
+      if (prochain === null) prochain = t + 5;
+      // On attend que Great Vibes soit chargée (sinon le canvas écrirait dans une police
+      // de secours) — mais pas plus de 10 s : si le fichier manquait, document.fonts
+      // .check() resterait faux pour toujours et l'écriture ne viendrait jamais.
+      if (!ecrit && t >= prochain && (document.fonts.check(POLICE) || t - prochain > 10)) {
+        const sp = texte(MOTS[nMot++ % MOTS.length]);
+        ecrit = { sp, debut: t, x: (W - sp.width) / 2, y: Math.round(H * .25) };
+      }
+      if (ecrit) {
+        const e = t - ecrit.debut, TRACE = 2.6, TIENT = 2.6, FIN = 1.1;
+        const w = ecrit.sp.width, h = ecrit.sp.height;
+        const p = Math.min(1, e / TRACE);
+        const a = e < TRACE + TIENT ? 1 : Math.max(0, 1 - (e - TRACE - TIENT) / FIN);
+        const lu = 30 + p * (w - 60);
+        ctx.globalAlpha = a * (e > TRACE ? .9 + .1 * Math.sin(e * 5) : 1);
+        ctx.drawImage(ecrit.sp, 0, 0, lu, h, ecrit.x, ecrit.y, lu, h);
+        if (p < 1) {                                               // tête de l'étincelle
+          const hx = ecrit.x + lu, hy = ecrit.y + 62 + Math.sin(e * 23) * 16 + Math.sin(e * 9) * 6;
+          for (let i = 0; i < 5; i++) {
+            const an = nAlea(0, 2 * Math.PI), v = nAlea(40, 150);
+            gerbe.push({ x: hx, y: hy, vx: Math.cos(an) * v, vy: Math.sin(an) * v - 30, ne: t, vie: nAlea(.35, .8) });
+          }
+          ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1;
+          ctx.drawImage(etincelle, hx - 9, hy - 9, 18, 18);
+          ctx.globalCompositeOperation = 'source-over';
+        }
+        if (a <= 0) { ecrit = null; prochain = t + nAlea(12, 16); }  // départ toutes les 15-20 s
+      }
+    }
 
-function initNoelGarland() {
-  const bulbsGroup = document.getElementById('noel-garland-bulbs');
-  const wire   = document.getElementById('noel-garland-wire');
-  const wireHl = document.getElementById('noel-garland-wire-hl');
-  if (!bulbsGroup || !wire || bulbsGroup.childElementCount) return;
-
-  const d = catenaryWireD();
-  wire.setAttribute('d', d);
-  if (wireHl) wireHl.setAttribute('d', d);
-
-  // Ampoules : réparties le long de la même courbe, légèrement en retrait des deux
-  // points d'accroche (x = ±1 exactement).
-  const BULBS = 24;
-  for (let i = 0; i < BULBS; i++) {
-    const xNorm = -0.94 + (1.88 * i) / (BULBS - 1);
-    const p = catenaryPoint(xNorm);
-    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    c.setAttribute('cx', p.x.toFixed(1));
-    c.setAttribute('cy', p.y.toFixed(1));
-    c.setAttribute('r', 4.5);
-    const color = NOEL_GARLAND_COLORS[i % NOEL_GARLAND_COLORS.length];
-    c.setAttribute('fill', color);
-    c.style.color = color; // pour currentColor dans le filter drop-shadow (glow)
-    c.classList.add('noel-bulb');
-    c.style.animationDuration = (1.6 + Math.random() * 0.9) + 's';
-    c.style.animationDelay = '-' + (Math.random() * 2) + 's';
-    bulbsGroup.appendChild(c);
-  }
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = gerbe.length - 1; i >= 0; i--) {
+      const s = gerbe[i], k = (t - s.ne) / s.vie;
+      if (k >= 1) { gerbe.splice(i, 1); continue; }
+      const dt = t - s.ne, x = s.x + s.vx * dt, y = s.y + s.vy * dt + 160 * dt * dt, w = 6 * (1 - k) + 1;
+      ctx.globalAlpha = 1 - k;
+      ctx.drawImage(etincelle, x - w / 2, y - w / 2, w, w);
+    }
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  });
 }
 
 // Chapeau sur la grosse jaquette de l'écran lecteur (#art-box, déjà position:relative
@@ -2636,18 +3065,18 @@ function initNoelPlayerHat() {
 // ═══════════════════════════════════════
 // MODE ANNIVERSAIRE (TICKET-079bis) — 20 novembre uniquement
 // Override de test via l'URL : ?anniv=1 (forcer actif) / ?anniv=0 (forcer inactif)
-// Même architecture que le mode Noël : overlay confettis, chapeau sur les jaquettes,
-// guirlande en chaînette (fanions au lieu d'ampoules), banderole qui traverse l'écran.
+// « Soirée dorée » (2026-12-06) : même moteur canvas que Noël — voir initAnnivCiel()
+// et initNoelFond(palette) dans le moteur du skin Noël. Chapeaux de fête gardés.
 // ═══════════════════════════════════════
 function isAnnivActive() {
   const override = new URLSearchParams(window.location.search).get('anniv');
   if (override === '1') return true;
   if (override === '0') return false;
+  if (!SKINS_ENABLED) return false;
   const now = new Date();
   return now.getMonth() === 10 && now.getDate() === 20; // 20 novembre (mois 0-indexé)
 }
-const ANNIV_ACTIVE = isAnnivActive();
-const ANNIV_COLORS = ['#ff5da2', '#8b5cf6', '#22c1c9', '#ffce54', '#ff8a3d'];
+let ANNIV_ACTIVE = false;   // décidé par demarrerSkins()
 
 // Chapeau de fête — cône simple + confettis (pois) + pompon, incliné comme le bonnet
 // de Noël pour rester cohérent visuellement entre les deux skins.
@@ -2664,85 +3093,12 @@ function annivHatMarkup(sizeClass) {
 }
 const ANNIV_HAT_SVG = annivHatMarkup('');
 
-function initAnnivConfetti() {
-  const container = el('anniv-confetti');
-  if (!container || container.childElementCount) return;
-  const PIECES = 40;
-  for (let i = 0; i < PIECES; i++) {
-    const p = document.createElement('span');
-    p.className = 'anniv-confetti-piece';
-    const color = ANNIV_COLORS[i % ANNIV_COLORS.length];
-    const w = 6 + Math.random() * 5;
-    const h = w * (1.3 + Math.random() * 0.6);
-    const duration = 6 + Math.random() * 8;
-    p.style.left = (Math.random() * 100) + '%';
-    p.style.width = w + 'px';
-    p.style.height = h + 'px';
-    p.style.background = color;
-    p.style.setProperty('--drift', (Math.random() * 80 - 40) + 'px');
-    p.style.setProperty('--spin', ((Math.random() > 0.5 ? 1 : -1) * (240 + Math.random() * 400)) + 'deg');
-    p.style.animationDuration = duration + 's';
-    p.style.animationDelay = '-' + (Math.random() * duration) + 's';
-    container.appendChild(p);
-  }
-}
-
-// Banderole "Joyeux Anniversaire" / "¡Feliz Cumpleaños!" — passe toutes les 15-20 s,
-// visible aussi pendant la veille (z-index au-dessus de #sleep-overlay), et ALTERNE
-// strictement FR/ES. Avant le 2026-11-20 : 60-90 s, cachée en veille, et un tirage
-// au hasard qui pouvait répéter la même langue — le commentaire disait « alterne »,
-// le code ne le faisait pas.
-const ANNIV_BANNER_MESSAGES = ['Joyeux Anniversaire !', '¡Feliz Cumpleaños!'];
-function initAnnivBanner() {
-  const banner = el('anniv-banner');
-  const textEl = banner ? banner.querySelector('.anniv-banner-text') : null;
-  if (!banner || !textEl) return;
-  let passage = 0;
-  function scheduleNext(premier) {
-    // Premier passage rapide (5 s) : on voit tout de suite que le mode est actif.
-    // Ensuite un passage toutes les 15-20 s, mesuré de départ à départ : le délai
-    // court après la fin de l'animation (10 s), d'où 5-10 s ici.
-    const delay = premier ? 5000 : 5000 + Math.random() * 5000;
-    setTimeout(() => {
-      textEl.textContent = ANNIV_BANNER_MESSAGES[passage++ % ANNIV_BANNER_MESSAGES.length];
-      banner.classList.add('anniv-banner-run');
-      banner.addEventListener('animationend', function onEnd() {
-        banner.classList.remove('anniv-banner-run');
-        banner.removeEventListener('animationend', onEnd);
-        scheduleNext(false);
-      });
-    }, delay);
-  }
-  scheduleNext(true);
-}
-
-function initAnnivGarland() {
-  const flagsGroup = document.getElementById('anniv-garland-flags');
-  const wire   = document.getElementById('anniv-garland-wire');
-  const wireHl = document.getElementById('anniv-garland-wire-hl');
-  if (!flagsGroup || !wire || flagsGroup.childElementCount) return;
-
-  const d = catenaryWireD();
-  wire.setAttribute('d', d);
-  if (wireHl) wireHl.setAttribute('d', d);
-
-  // Fanions : petits triangles suspendus sous la courbe, répartis comme les ampoules
-  // de la guirlande de Noël.
-  const FLAGS = 22;
-  for (let i = 0; i < FLAGS; i++) {
-    const xNorm = -0.92 + (1.84 * i) / (FLAGS - 1);
-    const p = catenaryPoint(xNorm);
-    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-    const pts = (p.x - 9).toFixed(1) + ',' + p.y.toFixed(1) + ' ' +
-                (p.x + 9).toFixed(1) + ',' + p.y.toFixed(1) + ' ' +
-                p.x.toFixed(1) + ',' + (p.y + 15).toFixed(1);
-    poly.setAttribute('points', pts);
-    poly.setAttribute('fill', ANNIV_COLORS[i % ANNIV_COLORS.length]);
-    poly.classList.add('anniv-flag');
-    poly.style.animationDuration = (2.2 + Math.random() * 1.2) + 's';
-    poly.style.animationDelay = '-' + (Math.random() * 2) + 's';
-    flagsGroup.appendChild(poly);
-  }
+// Chapeau du skin actif (bonnet de Noël ou chapeau d'anniversaire) pour n'importe
+// quelle jaquette. Une seule fonction pour que chaque nouvel écran l'ait d'office :
+// l'écran Nouveautés l'avait oublié le 2026-12-06, d'où cette factorisation.
+function skinHatMarkup(petit) {
+  return (NOEL_ACTIVE ? noelHatMarkup(petit ? 'noel-hat-sm' : '') : '')
+       + (ANNIV_ACTIVE ? annivHatMarkup(petit ? 'anniv-hat-sm' : '') : '');
 }
 
 // Chapeau sur la grosse jaquette de l'écran lecteur — même logique que initNoelPlayerHat.
@@ -2793,7 +3149,7 @@ function renderPodcasts() {
         <rect x="20" y="52" width="40" height="8" rx="3" fill="#0d0800" stroke="#5a3d10" stroke-width="1"/>
       </svg>
     </div>
-    <div class="pod-label">Webradio</div>`;
+    <div class="pod-label">Webradio</div>${skinHatMarkup(false)}`;
   w.addEventListener('click', () => openRadioCatalog());
   grid.insertBefore(w, grid.firstChild);
 
@@ -2816,7 +3172,7 @@ function renderPodcasts() {
       <div class="nouv-vide hidden">${NOUV_TXT[lang].vide}</div>
       <div class="nouv-badge hidden"></div>
     </div>
-    <div class="pod-label">${NOUV_TXT[lang].titre}</div>`;
+    <div class="pod-label">${NOUV_TXT[lang].titre}</div>${skinHatMarkup(false)}`;
   n.addEventListener('click', () => openNouveautes());
   grid.insertBefore(n, w.nextSibling);
   refreshNouvTile();
@@ -3597,8 +3953,10 @@ loadParentalConfig();
 loadData();
 fetchFavoris();
 initAudioMode();
-if (NOEL_ACTIVE) { initNoelSnow(); initNoelSled(); initNoelGarland(); initNoelPlayerHat(); }
-if (ANNIV_ACTIVE) { initAnnivConfetti(); initAnnivBanner(); initAnnivGarland(); initAnnivPlayerHat(); }
+// Skins saisonniers : démarrés par demarrerSkins(), appelée dès que parental_status
+// a dit si l'interrupteur des skins est ouvert (loadParentalConfig ci-dessus).
+// Banc de mesure : ouvrir la grille française tout seul, même écran à chaque essai.
+if (NOEL_FX_PARAM !== null) setTimeout(() => el('btn-fr')?.click(), 1500);
 // Changement de saison sans rechargement (2026-11-20) — NOEL_ACTIVE et
 // ANNIV_ACTIVE ne sont évalués qu'au chargement de la page. Or le kiosque
 // tourne des jours sans recharger (TICKET-114 rafraîchit le catalogue en
@@ -3610,7 +3968,7 @@ if (ANNIV_ACTIVE) { initAnnivConfetti(); initAnnivBanner(); initAnnivGarland(); 
 // pas le timer de veille. Un rechargement ne touche ni au volume ni à la
 // sortie audio (rien de tel dans l'INIT ci-dessus).
 setInterval(() => {
-  if (isAnnivActive() !== ANNIV_ACTIVE || isNoelActive() !== NOEL_ACTIVE) {
+  if (skinsDemarres && (isAnnivActive() !== ANNIV_ACTIVE || isNoelActive() !== NOEL_ACTIVE)) {
     location.reload();
   }
 }, 60000);

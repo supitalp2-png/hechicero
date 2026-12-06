@@ -627,6 +627,9 @@ if (isset($_GET['action'])) {
             // ⚠️ Cet endpoint recopie une LISTE FIXE de clés. Toute clé lue par
             // applySleepConfig() doit y figurer, sinon le repli s'applique en silence.
             'screen_off_delay' => (int)($c['screen_off_delay'] ?? 600),
+            // Interrupteur des skins saisonniers (2026-12-06), réglable depuis
+            // l'admin et depuis l'écran technique caché. Absent = activés.
+            'skins_enabled'    => (bool)($c['skins_enabled'] ?? true),
             // son de démarrage
             'chime_enabled'    => (bool)($c['chime_enabled'] ?? true),
             'chime_volume'     => (int)($c['chime_volume']   ?? 15),

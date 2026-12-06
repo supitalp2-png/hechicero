@@ -347,6 +347,80 @@ journée. Autonomie mesurée : **4 h 15** de la pleine charge à l'arrêt.
         en JS à chaque vol, vague montante et looping en alternance, `offset-rotate:auto`
         pour qu'il suive la tangente, poussière d'étoiles semée à l'arrière.
         ⏳ Jamais vu sur la dalle : à valider avec `?noel=1`.
+      - **Skin Noël refait « lumières de fête »** (2026-12-06, validé sur maquette par
+        Thomas, qui trouvait les ajouts trop enfantins) : fond sombre éclairé rouge/vert,
+        lumières floues (bokeh) sous `#app`, cartes en verre dépoli (`backdrop-filter`),
+        titre en lettres de glace, gros flocons cristallins sur trois plans (très gros et
+        flous devant, nets au milieu, moyens au fond) + neige fine, éclats sur le bord des
+        cartes, traîneau redessiné en silhouette d'or (nez rouge du renne de tête seule
+        couleur). Bourrelets de neige et confettis posés sur les cartes retirés. Bokeh
+        retiré du rendu sous le voile de veille. Densités regroupées dans `NOEL_DENSITE`.
+        ⏳ **Coût sur le Pi à mesurer** (comparaison `?noel=0` / `?noel=1`) avant de clore.
+      - 🔥 **Mesuré, et inacceptable en CSS** (`scripts/mesure_skin.sh`, 2026-12-06) :
+        | essai | CPU Chromium | SoC |
+        |---|---|---|
+        | sans skin | 15 % | 73,6 °C |
+        | skin complet | 171 % | 84,0 °C |
+        | sans verre dépoli | 186 % | 85,1 °C |
+        | sans lumières | 150 % | 84,5 °C |
+        | sans fusion (blend) | 165 % | 84,5 °C |
+        | sans filtres | 183 % | 83,4 °C |
+        | sans gros flocons | 144 % | 85,6 °C |
+        | sans traîneau | 145 % | 84,5 °C |
+        Aucune couche coupable seule ; verre, fusion et filtres ne coûtent rien. Chaque
+        couche **animée** coûte 20-30 %, de façon additive : une centaine de calques
+        composités à 60 images/s. → **Moteur réécrit en canvas** : deux canvas (lumières
+        sous l'interface à 15 i/s, ciel au-dessus à 30 i/s), sprites pré-dessinés une
+        fois (flous et halos compris), traîneau = le `<svg>` converti en image et posé le
+        long d'une trajectoire échantillonnée. Rendu identique vérifié en aperçu.
+      - 📉 **2e mesure (canvas, fond à 15 i/s)** : sans skin 15 % · complet 84 % · ciel à
+        20 i/s 55 % · sans verre 40 % · sans lumières 79 % · sans flocons 73 % · sans
+        traîneau 85 %. Le CSS divisé par deux, et un nouveau coupable que la 1re série
+        masquait : le **verre dépoli** (44 points). Le flou sous chaque carte est
+        recalculé à chaque image du fond. Les lumières dérivent de quelques pixels par
+        seconde : **fond passé à 5 i/s**, pas inférieur au pixel.
+      - ✅ **3e mesure, retenue par Thomas** (fin des optimisations) : sans skin 15 % ·
+        ciel 30 + fond 5 : 82 % · **ciel 24 + fond 5 : 53 %** · ciel 20 + fond 5 : 67 % ·
+        sans verre : 45 % · fond 15 : 94 %. **Réglage final : ciel 24 i/s, fond 5 i/s,
+        verre conservé.** Bruit d'environ ±15 points entre essais voisins (20 > 24 !) :
+        `scripts/mesure_skin.sh` sert à comparer des écarts nets, pas à l'unité près.
+        L'économie réelle, c'est l'interrupteur des skins.
+      - Demandes de Thomas du même jour : guirlande retirée, gros flocons divisés par
+        deux et répartis en couloirs (ils se regroupaient au milieu).
+      - **Guirlande refaite** (2026-12-06) : le petit y tenait, papa la trouvait moche
+        (câble tendu, pastilles plates qui clignotaient). Nouvelle version dans le canvas
+        du ciel : trois festons en chaînette accrochés par de petits nœuds d'or, fil
+        sombre presque invisible, ampoules de verre à l'ancienne (culot bronze, reflet,
+        halo coloré) qui « respirent » chacune à leur rythme et scintillent de temps en
+        temps — jamais d'extinction franche. Coût : une vingtaine d'images posées par
+        image du ciel. Creux limité à 15 px pour ne pas masquer le titre des écrans.
+        Visible aussi sur le voile de veille. Coupable par `?noelfx=guirlande`.
+      - **Skin anniversaire « soirée dorée »** (TICKET-079bis, 2026-12-06, maquette
+        validée par Thomas : « il est parfait ») : nuit violine éclairée de rose et d'or,
+        lumières floues aux couleurs de la fête (même canvas de fond, `ANNIV_PALETTE`),
+        cartes en verre dépoli, titre en lettres d'or, confettis métallisés sur trois
+        plans qui brillent quand ils font face, écriture au fil d'or (« Joyeux
+        anniversaire ! » / « ¡Feliz cumpleaños! » en Great Vibes, tracée par une
+        étincelle, toutes les 15-20 s, la 1re à 5 s ; repli au bout de 10 s si la police
+        ne se charge pas). **Pas de guirlande : réservée à Noël** (Thomas). Chapeaux de
+        fête gardés. Remplace les confettis DOM, la banderole et les fanions — supprimés,
+        avec l'ancienne guirlande de Noël et la géométrie en chaînette devenues mortes.
+        ⏳ Coût à mesurer (`mesure_skin.sh`, essai « anniversaire »).
+      - **Interrupteur des skins** (2026-12-06, « je veux pouvoir couper même en
+        mobilité ») : clé `skins_enabled` de `config.json` (absente = activés), réglable
+        dans l'admin (« Veille & son ») et dans l'écran technique caché (casque +
+        antenne 3 s), écriture atomique. Le kiosque la lit dans `parental_status`
+        (sondé toutes les 30 s) : aucun skin ne démarre avant de la connaître
+        (`demarrerSkins()`), et une bascule recharge la page. `?noel=1` / `?anniv=1`
+        passent outre, pour les essais. Le contrôle du contrat page ↔ endpoint du smoke
+        test couvre désormais toute clé `parentalCfg.X`, dont celle-ci.
+      - **Skins sur les nouveaux écrans** (2026-12-06) : l'écran Nouveautés n'avait pas de
+        bonnets — chaque écran ajoutait son chapeau à la main. Factorisé dans
+        `skinHatMarkup()` ; bonnets aussi sur les tuiles Webradio et Nouveautés. Ajout :
+        neige posée sur le haut de chaque carte en décembre, pluie de confettis le
+        20 novembre (pseudo-éléments CSS, ni JS ni animation, classe `skin-noel` /
+        `skin-anniv` sur `<body>`). Écran Favoris volontairement laissé sans chapeau : le
+        cœur occupe déjà le même coin de chaque jaquette.
 
 - [ ] TICKET-156 — dalle — Le tactile décroche : contact mécanique du câble USB (2026-10-18)
       - **Symptôme** : plus aucune réaction au doigt. Apparu le matin d'une mise à jour de
