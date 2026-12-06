@@ -384,6 +384,16 @@ tail -f /tmp/hechicero_ingest.log
 
 > Un service/timer systemd (`hechicero-rss.service` / `hechicero-rss.timer`) est documenté dans `docs/70-SERVICES_SYSTEMD.md` pour référence, mais n'est **pas activé** — ne pas l'activer sans désactiver le cron d'abord.
 
+**Dossier Nouveautés** — rien à installer. L'ingestion crée et tient à jour
+`data/arrivees.json` à chaque passage. Sur une installation neuve ou après une
+restauration, la première ingestion le **construit** à partir des dates des fichiers
+audio ; pour ne pas attendre 3 h du matin :
+```
+python3 ~/hechicero/scripts/nouveautes.py indexer
+```
+Le dossier `data/` doit rester inscriptible par `www-data` (l'admin peut lancer une
+ingestion) : c'est déjà le cas avec `umask 002`.
+
 ---
 
 ## 8. Interface Web (Admin)

@@ -431,7 +431,8 @@ Pi 5 / puce RP1 — le premier appui est détecté, les suivants perdus. Anti-re
 | **Source (25) + Antenne (23)** simultanés | **3 s** | ouvre l'écran technique caché |
 
 L'écran affiche le SSID et le signal Wi-Fi, les IP de chaque interface, l'état batterie, un
-curseur de gain casque, et permet de fermer le kiosque. Voir `30-LECTEUR.md` §6.
+curseur de gain casque, l'interrupteur des skins saisonniers (2026-12-06), et permet de
+fermer le kiosque. Voir `30-LECTEUR.md` §6.
 
 ⚠️ **Ces deux boutons agissent À L'APPUI, pas au relâchement** — c'est ce qui rend la
 combinaison délicate. Sans précaution, l'ouvrir aurait au passage **basculé la sortie audio

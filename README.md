@@ -47,7 +47,7 @@ Le Pi tourne sous Raspberry Pi OS. L'interface enfant est une page web affichée
 
 Trois briques indépendantes :
 
-1. **Le lecteur** (HTML/CSS/JS) — les 8 écrans que l'enfant voit
+1. **Le lecteur** (HTML/CSS/JS) — les 9 écrans que l'enfant voit
 2. **Le backend** (Python) — ingestion RSS, catalogue, suivi batterie et écoute, boutons physiques
 3. **L'administration** (Apache + PHP) — pour le parent qui configure, depuis un téléphone
 
@@ -55,13 +55,13 @@ Trois briques indépendantes :
 
 ## Ce qui fonctionne aujourd'hui
 
-**Écoute** — 39 podcasts et 5 webradios, en français et en espagnol. Lecture locale sans réseau, reprise à la position exacte, enchaînement automatique des épisodes, avance et recul dans l'épisode, favoris.
+**Écoute** — 39 podcasts et 5 webradios, en français et en espagnol. Lecture locale sans réseau, reprise à la position exacte, enchaînement automatique des épisodes, avance et recul dans l'épisode, favoris, et un dossier **Nouveautés / Novedades** — demandé par mon fils — qui rassemble les épisodes arrivés récemment et pas encore écoutés.
 
 **Pour le parent** — catalogue et webradios activables un par un, contrôle parental par plage horaire et par langue, égaliseur 10 bandes avec deux profils (haut-parleurs et casque), gain casque séparé, statistiques d'écoute, tableau de bord batterie, sauvegarde de la carte SD.
 
 **Autonomie** — mesure du niveau par table de tension recalibrée sur les cellules réelles, corrigée de l'affaissement sous charge, avec comptage coulométrique en haut de plage. Arrêt propre avant la décharge profonde, prouvé en conditions réelles.
 
-**Détails qui comptent** — écran de veille thémé, mode Noël en décembre et mode anniversaire le jour dit, écran de contrôle de la lampe et du volet de la chambre, écran technique caché ouvert par une combinaison de boutons pour retrouver l'IP en déplacement.
+**Détails qui comptent** — écran de veille thémé ; décors de fête — Noël en décembre (lumières floues, gros flocons cristallins, traîneau d'or, guirlande) et anniversaire le jour dit (confettis métallisés, vœux tracés au fil d'or) — dessinés pour ne pas épuiser la batterie et désactivables d'un geste ; écran de contrôle de la lampe et du volet de la chambre ; écran technique caché ouvert par une combinaison de boutons pour retrouver l'IP en déplacement.
 
 ---
 
@@ -72,7 +72,7 @@ Ce projet est construit avec l'aide d'une **IA agentique**, dans une boucle cont
 
 Thomas apporte les idées, les contraintes et **tous les tests sur le vrai matériel** — c'est lui qui appuie sur les boutons, écoute le son et constate les pannes. L'IA analyse, écrit le code, et documente.
 
-Ce n'est pas du « vibe coding ». Chaque changement passe par un registre de non-régression (`docs/75-NON_REGRESSION.md`) qui recense les pièges déjà rencontrés, et par un smoke test de plus de 85 contrôles automatiques. **Un bug corrigé sans test de garde ajouté n'est pas corrigé, il est en sursis** — c'est la règle fondatrice du projet.
+Ce n'est pas du « vibe coding ». Chaque changement passe par un registre de non-régression (`docs/75-NON_REGRESSION.md`) qui recense les pièges déjà rencontrés, et par un smoke test de plus de 100 contrôles automatiques. **Un bug corrigé sans test de garde ajouté n'est pas corrigé, il est en sursis** — c'est la règle fondatrice du projet.
 
 Ce qui a le plus fait progresser la qualité tient en deux principes appris à la dure :
 
@@ -109,7 +109,7 @@ symptôme, ce qui a été mesuré, les hypothèses écartées et pourquoi. Les e
 diagnostic y sont conservées, pas effacées — savoir qu'une piste a déjà été suivie et
 démentie vaut souvent plus que la solution finale.
 
-**Avant de livrer** — `./scripts/smoke_test.sh`. Plus de 85 contrôles, moins d'une
+**Avant de livrer** — `./scripts/smoke_test.sh`. Plus de 100 contrôles, moins d'une
 minute, sans effet de bord : il tourne pendant que l'enfant écoute.
 
 ### Ce qui est spécifique à ce montage
@@ -136,7 +136,7 @@ Trois choses ne se transposeront pas telles quelles :
 | `docs/15-INVARIANTS.md` | Règles absolues du projet (jamais à violer) |
 | `docs/20-SETUP_SYSTEME.md` | Installation complète sur Raspberry Pi 5 |
 | `docs/25-UX_GUIDELINES.md` | Règles UX, interfaces enfant et parent |
-| `docs/30-LECTEUR.md` | Interface enfant : les 8 écrans, MPD, config |
+| `docs/30-LECTEUR.md` | Interface enfant : les 9 écrans, Nouveautés, skins, MPD, config |
 | `docs/40-BACKEND_RSS.md` | Pipeline d'ingestion RSS |
 | `docs/50-PODCASTS_CONFIG.md` | Format et règles de `podcasts.json` |
 | `docs/55-PODCAST_SERIE_DECISIONS.md` | Série « Décisions Prises » + easter egg |

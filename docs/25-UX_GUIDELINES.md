@@ -63,6 +63,26 @@ Objectifs :
 ### 🔹 Reprise automatique
 - la position de lecture doit être restaurée
 
+### 🔹 Les tuiles ne bougent pas (2026-12-06)
+- un enfant retrouve les choses **par leur place** : une tuile ne doit ni apparaître ni
+  disparaître selon l'état. La tuile **Nouveautés** reste à côté de Webradio même vide —
+  elle affiche alors « Rien de nouveau pour l'instant » / « Nada nuevo por ahora »
+- une **pastille chiffrée** dit qu'il y a du nouveau, sans texte à lire
+- un appui par erreur ne doit rien faire perdre : un épisode ne quitte les Nouveautés
+  qu'écouté à 80 %, pas au premier appui
+
+### 🔹 Les décors de fête (skins saisonniers, 2026-12-06)
+- **la lumière fait la fête, pas le dessin** : fond sombre, lumières floues, verre dépoli,
+  lettres de glace ou d'or. Jugé « trop enfantin » à la première version (bourrelets de
+  neige, pastilles, flocons dessinés), refait sur ce principe et validé
+- **le clin d'œil reste** : bonnets et chapeaux de fête sur les jaquettes, traîneau,
+  guirlande — le petit y tient, c'est lui le testeur qui compte
+- les **gros éléments** (flocons, confettis) sur plusieurs plans, les plus proches flous :
+  de la profondeur plutôt que du nombre
+- un décor ne doit jamais gêner la lecture d'un titre : texte animé posé sur un halo
+  sombre, guirlande assez haute pour ne pas masquer l'en-tête
+- un décor se **mesure** avant d'être adopté et se **coupe** d'un geste (zone Z16)
+
 ---
 
 ## 3. Règles UX pour l’IHM parent

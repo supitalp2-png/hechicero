@@ -87,7 +87,10 @@ réseau à la dalle.
 - il **revient automatiquement à la radio** après le délai de veille, donc l'enfant ne peut
   pas s'y retrouver bloqué ;
 - il est protégé par l'obscurité, rien de plus : **ne jamais y mettre quoi que ce soit dont
-  la divulgation poserait problème**.
+  la divulgation poserait problème** ;
+- les seuls **réglages** qu'il offre sont sans enjeu de sécurité : le gain casque, plafonné
+  dans la bibliothèque partagée (§2.3), et l'interrupteur des skins saisonniers (décor et
+  énergie, ajouté le 2026-12-06). Tout nouveau réglage s'y juge à cette aune.
 
 ### 🔹 2.2 Simplicité absolue
 - grands boutons  

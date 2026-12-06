@@ -1,6 +1,6 @@
 Tu es dans le contexte du projet **Hechicero**. Reprends à partir de ce prompt.
 
-> *Mis à jour le 2026-08-21.*
+> *Mis à jour le 2026-12-06.*
 
 # 1. Contexte général du projet
 
@@ -40,6 +40,8 @@ Arborescence réelle :
 │     ├── battery_watchdog.py      # arrêt propre sur seuil critique
 │     ├── play_tracker.py          # suivi lecture MPD idle (event-driven)
 │     ├── play_tracker.service     # service systemd
+│     ├── nouveautes.py            # dossier Nouveautés : index des arrivées + liste
+│     ├── mesure_skin.sh           # coût CPU des skins, couche par couche
 │     └── rss_ingest/
 ├── UX Design/         # maquettes, notes UX
 └── web/               # interface web (admin + lecteur)
@@ -54,7 +56,7 @@ Arborescence réelle :
       ├── tracking.php
       └── lecteur/
             ├── index.html      # fichier unique (HTML + CSS + JS)
-            ├── config.json     # config avancée (chime, sleep, volumes)
+            ├── config.json     # config avancée (chime, veille, volumes, skins, nouveautés)
             ├── data.json
             └── images/
 
@@ -87,6 +89,8 @@ Règles fondamentales :
 - Fonctionne hors-ligne  
 - Lit `data.json`  
 - Tourne sur l’écran tactile via Chromium  
+- 9 écrans, dont le dossier Nouveautés ; skins saisonniers (Noël, anniversaire) dessinés
+  en canvas cadencé et désactivables — voir `30-LECTEUR.md`  
 
 ### 🔹 Admin locale
 - Apache + PHP  
@@ -97,6 +101,7 @@ Règles fondamentales :
 - Téléchargement épisodes  
 - Génération `meta.json`  
 - Mise à jour `data.json`  
+- Index des arrivées `data/arrivees.json` (dossier Nouveautés), jamais bloquant  
 
 ---
 
@@ -251,7 +256,9 @@ Trois corollaires, chacun payé par un bug réel :
 ## Source de vérité des fichiers de données
 
 - `data/podcasts.json` → podcasts **et** radios (écrit par l'admin PHP)
-- `web/lecteur/config.json` → chime, veille, extinction écran, limites de volume
+- `web/lecteur/config.json` → chime, veille, extinction écran, limites de volume,
+  `skins_enabled`, `nouveautes_mois`, `nouveautes_ordre` — lus par la page via
+  `parental_status` (liste fixe de clés : en ajouter une = l'ajouter à l'endpoint)
 - `data/config.json` → seuils et paramètres batterie
 - `data/audio_eq.json` → égaliseur 10 bandes ×2 profils, **et le gain casque**
 - `data/battery_stats.json` → état courant (`level`, et `level_table` pour la dérive)
@@ -260,6 +267,8 @@ Trois corollaires, chacun payé par un bug réel :
   pour `podcasts`, l'admin pour `radios` — clés disjointes
 - `web/` → seul répertoire servi par Apache ; `/podcasts/` n'est **pas** accessible en HTTP
 - `data/tracking.db` → SQLite, historique d'écoute (gitignorée)
+- `data/arrivees.json` → date d'arrivée de chaque épisode, pour Nouveautés (gitignoré,
+  reconstruit depuis les dates de fichier s'il disparaît)
 
 ⚠️ **La source de vérité du mapping GPIO est `scripts/buttons_daemon.py`** (`PINS`,
 `HANDLERS`, `TAP_OR_HOLD`, `COMBO_PINS`), pas la documentation.
@@ -302,3 +311,17 @@ Trois corollaires, chacun payé par un bug réel :
 - Bande vinyle gauche : `VINYL_W = 25mm` (pas 337mm qui est la largeur utile de la façade)
 - commit_photos.sh : les originaux restent dans `Photos/` sur le Pi (jamais dans git), les copies redimensionnées vont dans `docs/photos/` — nommage `sousrep_fichier.jpg`
 - Git sur Pi seulement : `git add / commit / push` uniquement en SSH sur le Pi — jamais via Samba
+
+**Session du 2026-12-06 — Nouveautés et skins :**
+- Une règle inventée par l'IA (« publié il y a plus de 92 jours = archive ») a été démentie
+  par les vraies données : elle cachait 10 épisodes jamais écoutés. Tester une règle sur le
+  catalogue réel avant de la croire
+- Un décor animé se **mesure sur le Pi** avant d'être adopté : le premier skin de Noël
+  coûtait 171 % de processeur et 85 °C. Aucune couche n'était coupable seule, chaque
+  élément animé en CSS coûtait ; le passage en canvas a révélé le vrai coupable caché, le
+  verre dépoli recalculé à chaque image du fond. `scripts/mesure_skin.sh`, zone Z16
+- Un état déduit d'un journal se lit sur les lignes de **résultat**, jamais de demande :
+  « extinction demandée » comptée comme une extinction faisait agir le bouton antenne sur
+  un écran allumé (TICKET-159)
+- Une valeur évaluée **au chargement** d'une page de kiosque est figée pour des jours : la
+  date d'un mode saisonnier se revérifie (TICKET-157)

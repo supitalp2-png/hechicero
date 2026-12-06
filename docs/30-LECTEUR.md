@@ -40,7 +40,7 @@ Contenu :
 > `app.js` et `style.css` étaient du code mort (styles et logique intégrés dans `index.html`, TICKET-040 ✅) — supprimés (TICKET-117 ✅, ex-TICKET-090). Le `index.html.bak` qui traînait a été supprimé le 2026-08-04, et `*.bak` est désormais dans `.gitignore`.
 
 ### 3.2 Rôle des fichiers
-- **index.html** : contient toute la logique — chargement de `data.json`, rendu des 8 écrans, événements tactiles, commandes MPD
+- **index.html** : contient toute la logique — chargement de `data.json`, rendu des 9 écrans, événements tactiles, commandes MPD, skins saisonniers
 - **data.json** : généré automatiquement par le backend (`writer.py`), jamais modifié par le lecteur
 - **config.json** : configuration avancée lue au démarrage du lecteur (via `radio.php?action=parental_status`)
 
@@ -58,11 +58,27 @@ Format de `config.json` (exemple — valeurs réelles réglées via l'admin, voi
   "sleep_mode": "retro_clock",
   "screen_off_enabled": true,
   "screen_off_delay": 1200,
-  "chime_sound": "boot_orgue.wav"
+  "chime_sound": "boot_orgue.wav",
+  "dsp_hp_enabled": true,
+  "skins_enabled": true,
+  "nouveautes_mois": 1,
+  "nouveautes_ordre": "recent"
 }
 ```
 
-Ce fichier est écrit par `web/index.php` (action `save_config`) via écriture atomique. Il ne doit jamais être modifié manuellement.
+| Clé | Rôle | Réglée depuis |
+|---|---|---|
+| `skins_enabled` | Skins saisonniers (Noël, anniversaire). Absente = activés | admin « Veille & son » **et** écran technique caché |
+| `nouveautes_mois` | Mémoire du dossier Nouveautés : 1, 2 ou 3 mois | admin, vue Podcasts |
+| `nouveautes_ordre` | `recent` (le plus récent d'abord) ou `ancien` | admin, vue Podcasts |
+| `dsp_hp_enabled` | Traitement DSP des haut-parleurs (TICKET-151) | admin audio |
+
+Ce fichier est écrit par `web/index.php` (action `save_config`), `web/admin/technique.php`
+(interrupteur des skins) et `radio.php` (DSP), toujours par écriture atomique. Il ne doit
+jamais être modifié manuellement. ⚠️ La page ne lit pas `config.json` directement pour la
+veille et les skins : elle passe par `radio.php?action=parental_status`, qui recopie une
+**liste fixe** de clés — toute nouvelle clé lue par la page doit y être ajoutée (contrat
+vérifié par le smoke test).
 
 ---
 
@@ -95,7 +111,7 @@ Règles :
 
 ---
 
-## 6. Navigation du Lecteur (8 écrans)
+## 6. Navigation du Lecteur (9 écrans)
 
 Les écrans sont déclarés dans `ALL_SCREENS` (`web/lecteur/index.html`) — **c'est la source
 de vérité**, ce tableau la reflète.
@@ -103,7 +119,8 @@ de vérité**, ce tableau la reflète.
 ```
 home  (drapeaux FR / 🇨🇴)
  ├─ podcasts ──────► chapters ──────► player          (fichier local)
- ├─ radio-catalog ─────────────────► radio-player     (streaming live)
+ │    ├─ radio-catalog ────────────► radio-player     (streaming live)
+ │    └─ nouveautes ───────────────► player           (« ‹ » ramène aux Nouveautés)
  ├─ favoris ───────────────────────► player           (accès direct, GPIO16)
  └─ chambre                                            (domotique, GPIO23)
 ```
@@ -111,7 +128,8 @@ home  (drapeaux FR / 🇨🇴)
 | Écran | Contenu | Comment on y arrive |
 |---|---|---|
 | `home` | Deux drapeaux, choix de la langue | démarrage, retour |
-| `podcasts` | Tuile webradio en tête + jaquettes en grille 2 colonnes | depuis un drapeau |
+| `podcasts` | Tuiles **Webradio** et **Nouveautés** en tête, puis les jaquettes en grille | depuis un drapeau |
+| `nouveautes` | Épisodes récemment arrivés, pas encore écoutés (voir ci-dessous) | tuile Nouveautés / Novedades |
 | `radio-catalog` | Stations : image, nom, indicateur live animé | tuile webradio |
 | `chapters` | Épisodes : vignette, titre, durée, scroll tactile | une jaquette |
 | `player` | Jaquette (45 %) + titre, progression, ⏯ ⏮⏭, volume (55 %) | un épisode |
@@ -129,7 +147,53 @@ home  (drapeaux FR / 🇨🇴)
   dérive de `screen_off_delay`.
 - **L'écran technique** (`/admin/technique.php`) est une **page distincte**, pas un écran
   du lecteur. Le kiosque y navigue vraiment — la lecture continue, MPD étant côté serveur.
-  Ouvert par un appui simultané de 3 s sur casque (GPIO25) **et** antenne (GPIO23).
+  Ouvert par un appui simultané de 3 s sur casque (GPIO25) **et** antenne (GPIO23). Il
+  montre les adresses réseau, la batterie, le gain casque, l'**interrupteur des skins** et
+  la sortie du kiosque.
+- **Les deux canvas des skins** (`#noel-fond` sous l'interface, `#noel-ciel` au-dessus,
+  voile de veille compris) — voir « Skins saisonniers » ci-dessous. `pointer-events: none`
+  obligatoire : ils couvrent tout l'écran.
+
+### Le dossier Nouveautés / Novedades (TICKET-158)
+
+Demandé par le petit, sur le modèle des « derniers ajouts » de Merlin. Une tuile à côté de
+Webradio, dans chaque langue, toujours au même endroit ; une pastille donne le nombre
+d'épisodes en attente, et un message gentil remplace la liste quand il n'y a rien.
+
+- **Unité : l'épisode.** Un nouveau podcast entre par ses 3 épisodes les plus récents ;
+  plus de 5 épisodes d'un même podcast arrivés d'un coup (renommage, retéléchargement,
+  sous-série ajoutée d'un bloc) aussi.
+- **Date retenue : l'arrivée sur Hechicero**, tenue dans `data/arrivees.json` par
+  `scripts/nouveautes.py` en fin d'ingestion (voir `40-BACKEND_RSS.md`).
+- **Sortie de la liste** : épisode écouté à 80 % (somme des `listened_s` de `tracking.db`).
+- **20 affichés au plus**, dans l'ordre choisi ; c'est une limite d'affichage, le tampon
+  garde tout et les suivants remontent à mesure.
+- Toutes les règles sont dans `nouveautes.py` (52 tests de décision) ; `radio.php`
+  (`action=nouveautes&langue=fr|es`) ne fait que relayer. Pastille et liste se rafraîchissent
+  quand on revient sur la grille ou sur l'écran, sans boucle périodique (pas de risque pour
+  la veille).
+- Remettre des épisodes en avant à la main :
+  `python3 scripts/nouveautes.py marquer --podcast <id> --publie-depuis AAAA-MM-JJ`
+  (aperçu, puis `--appliquer`).
+
+### Skins saisonniers (TICKET-079, 079bis)
+
+| Skin | Quand | Ce qu'on voit |
+|---|---|---|
+| **Noël — « lumières de fête »** | tout décembre | fond sombre éclairé rouge/vert, lumières floues, cartes en verre dépoli, titre en lettres de glace, gros flocons cristallins sur trois plans, traîneau en silhouette d'or (vague ou looping), guirlande d'ampoules de verre en festons, éclats sur les cartes, bonnets |
+| **Anniversaire — « soirée dorée »** | le 20 novembre | nuit violine éclairée rose/or, lumières de fête, verre dépoli, titre en lettres d'or, confettis métallisés, « Joyeux anniversaire ! » / « ¡Feliz cumpleaños! » tracés au fil d'or, chapeaux de fête — **pas de guirlande** (réservée à Noël) |
+
+- Tout est dessiné dans **deux canvas cadencés** (fond 5 i/s, ciel 24 i/s) à partir de
+  sprites pré-dessinés : la première version en CSS coûtait 171 % de processeur et menait
+  le SoC à 85 °C. Réglage final : ~53 % contre 15 % sans skin. Détail et règles : zone Z16
+  de `75-NON_REGRESSION.md` ; mesure : `scripts/mesure_skin.sh`.
+- **Interrupteur** `skins_enabled` : coupe les deux skins, depuis l'admin ou l'écran
+  technique. Lu via `parental_status` (sondé toutes les 30 s) ; aucun décor ne démarre
+  avant de le connaître, et une bascule recharge la page (sans toucher à la lecture).
+- La date est revérifiée chaque minute : le kiosque tourne des jours sans recharger, et un
+  mode saisonnier ne s'allumait jamais si la page avait été chargée la veille (TICKET-157).
+- Essais : `?noel=1`, `?anniv=1&noel=0` (passent outre l'interrupteur) ; `?noelfx=…` coupe
+  des couches pour la mesure.
 
 ### Le canal `request_screen`
 
@@ -206,6 +270,11 @@ Pour garantir une expérience fluide :
 
 Le lecteur doit fonctionner **sans lag** sur un Raspberry Pi 5.
 
+**Exception assumée : les skins saisonniers**, qui animent en continu. Ils sont dessinés en
+canvas cadencé (jamais une multiplication d'éléments animés en CSS), mesurés avant adoption
+(`scripts/mesure_skin.sh`), et coupables par un interrupteur. Toute nouvelle animation suit
+la zone Z16 de `75-NON_REGRESSION.md`.
+
 ---
 
 ## 11. Critères d’acceptation
@@ -219,7 +288,20 @@ Le lecteur doit fonctionner **sans lag** sur un Raspberry Pi 5.
 
 ---
 
-## 12. État réel au 2026-08-21
+## 12. État réel au 2026-12-06
+
+### Ajouts du 2026-11-20 au 2026-12-06
+
+- **Dossier Nouveautés / Novedades** (TICKET-158) — développé le 2026-12-06, endpoint vérifié
+  au smoke test (35 épisodes en attente en français, 33 en espagnol au premier passage) ;
+  réglages mémoire et ordre dans l'admin, vue Podcasts.
+- **Skins refaits** : Noël « lumières de fête » et anniversaire « soirée dorée », validés
+  par Thomas (et la guirlande par le petit) ; moteur canvas, interrupteur des skins
+  (TICKET-079, 079bis).
+- **Modes saisonniers revérifiés chaque minute** (TICKET-157) : l'anniversaire du
+  20 novembre ne s'était pas affiché, la page chargée la veille n'avait jamais revu la date.
+- **Bouton « ‹ » du lecteur** : ramène à l'écran d'où l'on vient quand c'est Nouveautés
+  (`playerOrigin`), sinon à la liste d'épisodes du podcast.
 
 ### Implémenté et validé
 - Son de démarrage (chime) : accord grave C2–G2–C3–G3–E4 via Web Audio API, sans fichier audio — `playStartupChime(volume)` (TICKET-023 ✅)
@@ -228,7 +310,7 @@ Le lecteur doit fonctionner **sans lag** sur un Raspberry Pi 5.
   - Config : `chime_enabled` / `chime_volume` dans `web/lecteur/config.json`
   - Déclenché au premier `touchstart` après le chargement (contourne la politique autoplay de Chromium)
 - Fix screensaver : remplacement de `pointermove` par `pointerdown/touchstart/click` — évite les events fantômes sur Pi
-- Navigation fonctionnelle bout en bout — 5 écrans à l'origine (TICKET-050 ✅), **8 aujourd'hui** avec favoris et chambre
+- Navigation fonctionnelle bout en bout — 5 écrans à l'origine (TICKET-050 ✅), **9 aujourd'hui** avec favoris, chambre et nouveautés
 - Filtre par langue via drapeaux FR/🇨🇴 (champ `langue` dans `data.json`)
 - Commandes MPD via `radio.php` (play, pause, playfile, volup, voldown, status, seekcur, seekid, get_output, set_output, next_episode, prev_episode, now_playing)
 - Polling MPD conditionnel (actif uniquement sur l'écran lecteur)
@@ -313,7 +395,9 @@ Le lecteur doit fonctionner **sans lag** sur un Raspberry Pi 5.
 2026-08-17, et le rafraîchissement de catalogue (TICKET-114) est vérifié à chaque smoke test
 — §4, qui modifie `data.json` puis observe le rechargement effectif par le kiosque.
 
-> Section revue le 2026-08-21 ; l'historique de la revue du 2026-08-04 suit.
+> Section revue le 2026-12-06 (Nouveautés, skins, TICKET-157) ; revues précédentes ci-dessous.
+>
+> Revue du 2026-08-21 ; l'historique de la revue du 2026-08-04 suit.
 > **Ajouts du 2026-08-21** : écran technique caché (TICKET-119), webradios activables une par une (TICKET-145), veille unifiée sur un seul délai (TICKET-138).
 >
 > Revue du 2026-08-04. Trois entrées retirées, les tickets étant déjà `[x]` au backlog : TICKET-023 (chime livré), TICKET-004 (contenu ES livré) et TICKET-117 ex-090 (fichiers morts — `app.js`, `style.css`, `lecture.html` n'existent plus ; les `*.bak` restants ont été supprimés et sont désormais couverts par `.gitignore`).
@@ -348,6 +432,18 @@ Le délai est passé de 60 s à **600 s**, or toutes les boucles de l'IHM tourne
 `applySleepConfig` — qui ne réarme que si la configuration a réellement changé — est
 désormais la seule protection. Deux tests du smoke test le verrouillent.
 
+### ⚠️ Un nouvel écran doit recevoir les chapeaux des skins
+
+Chaque écran ajoutait autrefois son bonnet à la main, et l'écran Nouveautés l'avait oublié.
+Toute jaquette passe désormais par `skinHatMarkup(petit)`, qui renvoie le bonnet de Noël ou
+le chapeau de fête selon le skin actif — l'utiliser dans tout nouveau rendu de jaquettes.
+
+### ⚠️ Les skins ne démarrent qu'une fois l'interrupteur connu
+
+`NOEL_ACTIVE` / `ANNIV_ACTIVE` ne sont plus calculés au chargement : `demarrerSkins()` les
+fixe à la première réponse de `parental_status`. Avant ce moment ils valent `false` — ne pas
+s'en servir dans du code exécuté au démarrage.
+
 ### ⚠️ Ne jamais uniformiser les réponses de `radio.php` en JSON
 
 L'interface enfant lit `action=status` en **texte MPD brut** (`sendRadio('status')` puis
@@ -357,7 +453,7 @@ panne, qui doit alerter).
 
 ### Ce qui rend ce fichier délicat
 
-`index.html` fait plus de 3 000 lignes : structure, style et logique dans un seul fichier.
+`index.html` fait environ 4 000 lignes : structure, style et logique dans un seul fichier.
 C'est **assumé** — pas de build, pas de dépendance, un `scp` suffit à déployer, et la page
 démarre instantanément sur un Pi. La contrepartie est qu'il faut chercher avant d'ajouter :
 beaucoup de mécanismes génériques existent déjà (`request_screen`, `pollCatalogVersion`,
@@ -371,7 +467,7 @@ beaucoup de mécanismes génériques existent déjà (`request_screen`, `pollCat
 
 - Série easter egg « Décisions Prises » (TICKET-058) — le seul vrai reste côté lecteur
 
-**Retirés parce que livrés** : favoris (TICKET-046, clos le 2026-07-19), boutons physiques GPIO (TICKET-091/101), script d'intégrité (TICKET-048), son de démarrage (TICKET-023), limiteur d'exposition sonore (TICKET-087).
+**Retirés parce que livrés** : dossier Nouveautés (TICKET-158, 2026-12-06), skins refaits (TICKET-079/079bis, 2026-12-06), favoris (TICKET-046, clos le 2026-07-19), boutons physiques GPIO (TICKET-091/101), script d'intégrité (TICKET-048), son de démarrage (TICKET-023), limiteur d'exposition sonore (TICKET-087).
 **Retirés parce qu'annulés** : carrousel de jaquettes (TICKET-047), animations fade/slide (TICKET-037) — décisions du 2026-07-18, voir `docs/90-BACKLOG.md`.
 
 ---

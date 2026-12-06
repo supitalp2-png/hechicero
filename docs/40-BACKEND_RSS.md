@@ -29,6 +29,7 @@ scripts/
 ├── battery_tracker.py     # collecte batterie, cycles, estimations
 ├── battery_watchdog.py    # arrêt propre sur seuil critique
 ├── play_tracker.py        # suivi lecture MPD (event-driven, idle player mixer)
+├── nouveautes.py          # dossier Nouveautés : index des arrivées + liste (TICKET-158)
 ├── idle_screen.sh         # extinction écran (swayidle + wlopm)
 └── rss_ingest/
       ├── ingest.py              # orchestrateur principal
@@ -84,6 +85,24 @@ Le pipeline complet est le suivant :
    - podcasts
    - images
    - épisodes
+
+6. Index des arrivées (TICKET-158, 2026-12-06)  
+   - `nouveautes.indexer_depuis_disque()` date chaque épisode **à son arrivée** dans
+     `data/arrivees.json` — c'est ce que lit le dossier Nouveautés du lecteur
+   - **jamais bloquant** : un échec est journalisé et laisse le catalogue intact ; les
+     nouveautés attendent simplement l'ingestion suivante
+   - format de `data.json` **volontairement inchangé** (pas de date dedans) : il est
+     régénéré à chaque ingestion et lu à chaud par le kiosque
+   - règles : un épisode n'est indexé que s'il est téléchargé ; un nouveau podcast, ou plus
+     de 5 épisodes arrivés d'un coup, n'entrent que par leurs 3 plus récents (les autres
+     sont marqués `arrivee: null`) ; un épisode purgé puis retéléchargé garde sa date
+   - **construction initiale** (index absent) : dates reconstituées depuis les fichiers
+     audio, règle du bloc appliquée jour par jour. Une restauration de sauvegarde qui remet
+     toutes les dates au même jour fait donc passer chaque podcast pour « arrivé d'un bloc »
+   - à la main : `python3 scripts/nouveautes.py indexer`, `… liste --langue fr`,
+     `… marquer --podcast <id> --publie-depuis AAAA-MM-JJ [--appliquer]`
+   - verrou `data/arrivees.lock` : deux ingestions simultanées (cron + admin) ne
+     s'écrasent pas l'index
 
 ---
 
@@ -265,3 +284,9 @@ cat ~/hechicero/web/lecteur/data.json
   sans rien signaler. Une panne différée est d'autant plus déroutante que rien ne la relie
   à l'action qui l'a causée. `enabled` absent = activée, pour les radios antérieures.
 - La cover podcast est téléchargée en priorité depuis l'image de `<channel>` (fiable, indépendante de l'ordre des épisodes) ; repli sur l'image du premier épisode (`episodes[0].image_url`) seulement si le flux n'expose pas d'image de channel — corrigé TICKET-104 (2026-07-09), voir `parser.py` (`feed_cover_url`)
+- **Flux qui changent d'adresse** (constaté le 2026-12-06 sur *Les Odyssées*) : un flux peut
+  déclarer `<itunes:new-feed-url>` (ou `<pa:new-feed-url>`). L'ingestion ne le suit pas
+  automatiquement. Le flux officiel des Odyssées n'avait rien publié depuis le
+  24 juillet 2026, et l'ancienne et la nouvelle adresse renvoyaient le même contenu ; le
+  changement d'URL dans `data/podcasts.json` reste à faire avant que l'ancienne ne
+  disparaisse. Un flux « muet » depuis des mois mérite ce contrôle.

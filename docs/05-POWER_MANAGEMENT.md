@@ -487,6 +487,22 @@ ce jour — c'est le premier relevé à ajouter.
 
 ---
 
+## 13bis. Ce que coûtent l'écran et ses décors (2026-11 / 2026-12)
+
+Deux postes de consommation côté affichage, chacun avec son levier :
+
+| Poste | Coût mesuré | Levier |
+|---|---|---|
+| Dalle allumée en permanence (extinction coupée, TICKET-154) | ≈ 664 mA, ~1 h 17 d'autonomie (TICKET-150) | `screen_off_enabled` — retest réussi le 2026-11-11 avec labwc 0.20.2 ; `wlopm` refuse encore par intermittence (TICKET-159) |
+| Skins saisonniers (décembre, 20 novembre) | Chromium ≈ 53 % de processeur contre 15 % sans skin ; SoC +8 à +10 °C | `skins_enabled` — admin « Veille & son » **ou** écran technique caché, utilisable en mobilité |
+
+Le skin de Noël, première version, montait à 171 % et 85 °C, seuil de bridage du Pi 5 :
+c'est ce qui a imposé le moteur canvas cadencé (zone Z16 du registre). Sous le voile de
+veille, les lumières du fond ne sont plus dessinées ; la neige et la guirlande continuent,
+par choix. Sur batterie et loin d'une prise, couper les skins est le geste le plus simple.
+
+---
+
 ## 14. Contraintes techniques à respecter
 
 - **Zéro CDN externe** — Chart.js est servi localement (`web/js/chart.min.js`)
