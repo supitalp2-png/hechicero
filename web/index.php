@@ -616,6 +616,9 @@ if (isset($_GET['action'])) {
         // Extinction écran
         if (isset($_GET['screen_off_enabled'])) $cfg['screen_off_enabled'] = (bool)(int)$_GET['screen_off_enabled'];
         if (isset($_GET['screen_off_delay']))   $cfg['screen_off_delay']   = in_array((int)$_GET['screen_off_delay'], [600,900,1200,1800]) ? (int)$_GET['screen_off_delay'] : 600;
+        // Nouveautés (TICKET-158) — mêmes valeurs autorisées que scripts/nouveautes.py
+        if (isset($_GET['nouveautes_mois']))  $cfg['nouveautes_mois']  = in_array((int)$_GET['nouveautes_mois'], [1,2,3]) ? (int)$_GET['nouveautes_mois'] : 1;
+        if (isset($_GET['nouveautes_ordre'])) $cfg['nouveautes_ordre'] = in_array($_GET['nouveautes_ordre'], ['recent','ancien']) ? $_GET['nouveautes_ordre'] : 'recent';
         echo json_encode(['ok' => write_json_atomic(CONFIG_JSON, $cfg)]);
         exit;
     }
@@ -835,19 +838,24 @@ section { margin-bottom:24px; }
 .sec-count { font-size:11px; color:var(--muted); font-weight:400; margin-left:6px; }
 
 /* ── Colonnes FR / ES */
-.lang-cols { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+/* minmax(0,1fr) et pas 1fr (2026-12-06) : une colonne `1fr` ne descend jamais
+   sous la largeur de son contenu le plus long. En mode expert, les URL de flux
+   (une ligne, sans coupure) élargissaient la colonne FR au-delà de la page :
+   colonnes FR/ES inégales, liste plus large que « Ajouter », barre de défilement
+   horizontale. Avec minmax(0,…) l'URL est tronquée par son ellipsis, comme prévu. */
+.lang-cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
 /* Chaque colonne est un flex-col → la card s'étire jusqu'en bas */
-.lang-cols > div { display:flex; flex-direction:column; }
+.lang-cols > div { display:flex; flex-direction:column; min-width:0; }
 .lang-cols > div .card { flex:1; }
 /* Grille "Ajouter" (expert) */
-.add-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.add-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
 /* ── Administration avancée (cards + mode veille) */
-.adv-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.adv-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
 .sleep-mode-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; font-size:13px; }
 /* ── Responsive mobile (≤900 px) */
 @media(max-width:900px){
-  .lang-cols  { grid-template-columns:1fr; }
-  .add-grid   { grid-template-columns:1fr; }
+  .lang-cols  { grid-template-columns:minmax(0,1fr); }
+  .add-grid   { grid-template-columns:minmax(0,1fr); }
   .sys-grid   { grid-template-columns:1fr; }
   .adv-grid   { grid-template-columns:1fr; }
   .sleep-mode-grid { grid-template-columns:1fr; }
@@ -1344,6 +1352,44 @@ input:checked + .slider:before { transform:translateX(20px); }
   </div>
 </section>
 
+<!-- ── Nouveautés / Novedades (TICKET-158) ─────────────────── -->
+<!-- Entre « Ajouter » et la liste des podcasts, à la demande de Thomas. Pas en
+     mode expert : c'est un réglage de parent. Enregistrement propre à ce bloc
+     (le bouton de « Veille & son » ne touche plus à ces deux clés). -->
+<section data-panel="podcasts">
+  <div class="sec-hdr"><h2>Nouveautés / Novedades</h2></div>
+  <div class="add-grid">
+    <div class="form-card">
+      <h3>✨ Dossier Nouveautés</h3>
+      <div class="form-row">
+        <div class="fg">
+          <label>Mémoire</label>
+          <select id="nouveautes-mois">
+            <option value="1">1 mois</option>
+            <option value="2">2 mois</option>
+            <option value="3">3 mois</option>
+          </select>
+        </div>
+        <div class="fg">
+          <label>Ordre d'affichage</label>
+          <select id="nouveautes-ordre">
+            <option value="recent">Du plus récent au plus ancien</option>
+            <option value="ancien">Du plus ancien au plus récent</option>
+          </select>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary btn-sm" onclick="saveNouveautes()">Enregistrer</button>
+          <span class="form-msg" id="nouv-msg"></span>
+        </div>
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin-top:12px;line-height:1.5">
+        Épisodes arrivés pendant la période choisie et pas encore écoutés à 80 %.
+        20 affichés au plus ; les suivants remontent à mesure qu'il écoute.
+      </p>
+    </div>
+  </div>
+</section>
+
 <!-- ── Podcasts ────────────────────────────────────────────── -->
 <section data-panel="podcasts">
   <div class="sec-hdr">
@@ -1558,6 +1604,9 @@ async function loadConfig() {
   // Extinction écran
   document.getElementById('screen-off-enabled').checked = !!(c.screen_off_enabled ?? true);
   document.getElementById('screen-off-delay').value     = String(c.screen_off_delay ?? 600);
+  // Nouveautés (TICKET-158)
+  document.getElementById('nouveautes-mois').value      = String(c.nouveautes_mois ?? 1);
+  document.getElementById('nouveautes-ordre').value     = c.nouveautes_ordre ?? 'recent';
 }
 async function saveConfig() {
   const r = await api({
@@ -1576,6 +1625,21 @@ async function saveConfig() {
   const btn = document.getElementById('btn-save-adv');
   btn.textContent = r.ok ? '✓ Enregistré' : '✗ Erreur';
   setTimeout(()=>btn.textContent='Enregistrer', 2000);
+}
+
+// Nouveautés (TICKET-158) — bloc de la vue Podcasts. save_config ne réécrit que
+// les clés envoyées : rien d'autre dans config.json n'est touché.
+async function saveNouveautes() {
+  const msg = document.getElementById('nouv-msg');
+  msg.textContent = '…'; msg.style.color = 'var(--muted)';
+  const r = await api({
+    action:           'save_config',
+    nouveautes_mois:  document.getElementById('nouveautes-mois').value,
+    nouveautes_ordre: document.getElementById('nouveautes-ordre').value,
+  }).catch(() => ({}));
+  msg.textContent = r.ok ? '✓ Enregistré' : '✗ Erreur';
+  msg.style.color = r.ok ? 'var(--green)' : 'var(--red)';
+  setTimeout(() => { msg.textContent = ''; }, 2500);
 }
 
 const DAYS_LABELS = ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];

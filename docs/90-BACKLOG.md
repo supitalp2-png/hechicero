@@ -232,6 +232,97 @@ journée. Autonomie mesurée : **4 h 15** de la pleine charge à l'arrêt.
         parce qu'un programme réel a 10 à 15 dB de facteur de crête là où une sinusoïde
         en a 3 — un test à la sinusoïde surestime donc toujours le plafond utilisable.
 
+- [ ] TICKET-159 — écran — Une extinction échouée était comptée comme une extinction (2026-12-06)
+      - **Symptôme** : smoke test en échec, « écran allumé mais 'on' n'a laissé aucune
+        trace de no-op ». Le script avait répondu « rétroéclairage rétabli (wlopm) » à un
+        `on` sur un écran déjà allumé.
+      - **Cause** : `derniere_bascule()` retenait la dernière ligne `off` du journal, soit
+        « off — extinction demandée », écrite **avant** la tentative. À 09:12, wlopm a
+        refusé l'extinction (« Setting power mode … failed »), l'écran est resté allumé,
+        mais le journal disait « off ». Le `on` suivant agissait au lieu de ne rien faire ;
+        si wlopm avait aussi refusé le rallumage, il aurait **rebondi** — clignotement à
+        l'appui du bouton antenne, la régression du TICKET-115bis par un autre chemin.
+      - **Correctif** : seule « off — rétroéclairage coupé » compte comme éteint ; toute
+        ligne `on` compte comme allumé. Vérifié sur le vrai journal (→ `on`) et sur trois
+        journaux fabriqués ; l'ancienne fonction rend `off` sur le cas de l'échec.
+      - **Garde** : smoke test §1, test de décision sur la fonction extraite du script.
+      - ⏳ **Reste ouvert** : wlopm refuse par intermittence (08:45 au rallumage, rattrapé
+        par le rebond ; 09:12 à l'extinction, écran resté allumé). L'extinction de nuit
+        n'est donc pas garantie. Cause inconnue — à instrumenter avant toute hypothèse.
+
+- [ ] TICKET-158 — IHM — Dossier « Nouveautés » / « Novedades » (demande du petit, 2026-12-06)
+      - **Besoin affiné et validé par Thomas le 2026-12-06** (inspiré du « derniers
+        ajouts » de Merlin). **Développé le 2026-12-06**, pas encore vu sur la dalle.
+      - **Livré** : `scripts/nouveautes.py` (index + liste, toutes les règles),
+        `scripts/test_nouveautes.py` (52 tests de décision), appel en fin d'ingestion,
+        `radio.php?action=nouveautes&langue=fr|es`, tuile + écran `nouveautes` dans
+        `index.html` (« ‹ » du lecteur ramène aux Nouveautés quand on en vient), réglages
+        `nouveautes_mois` (1/2/3) et `nouveautes_ordre` (`recent`/`ancien`) dans l'admin,
+        vue **Podcasts**, entre « Ajouter » et la liste (déplacé là à la demande de
+        Thomas, bouton Enregistrer propre au bloc, visible hors mode expert). Zone Z15.
+      - **Mise en forme de la vue Podcasts corrigée au passage** : en mode expert, les
+        URL de flux (une ligne sans coupure) élargissaient la colonne FR au-delà de la
+        page — colonnes FR/ES inégales, liste plus large que « Ajouter », défilement
+        horizontal. Grilles passées de `1fr` à `minmax(0,1fr)` : l'URL est tronquée.
+      - **Ordre** (ajout de Thomas) : choix admin du plus récent au plus ancien ou
+        l'inverse, pour la liste Nouveautés seulement. Le plafond de 20 s'applique dans
+        l'ordre choisi : en mode « ancien », ce sont les 20 plus anciens du tampon.
+      - ⏳ À faire sur le Pi : `python3 scripts/nouveautes.py indexer` (construction
+        initiale depuis les dates de fichier), puis rétro-analyse RSS des Odyssées.
+      - 🔄 **Règle corrigée sur données réelles** : la règle « publié > 92 j avant
+        l'arrivée = archive » (ajoutée par moi, pas validée par Thomas) aurait caché les
+        10 « Enquêtes au pays de l'étrange » arrivées dans *Les Odyssées* le 30 octobre,
+        publiées en 2019-2022 mais jamais écoutées. Remplacée par la **règle du bloc** :
+        plus de 5 épisodes d'un même podcast arrivés d'un coup → seulement les 3 plus
+        récents (garde-fou contre un renommage d'identifiants ou un retéléchargement
+        massif, comme les 91 fichiers réécrits le 17 juillet).
+      - 🔎 **Rétro-analyse RSS des Odyssées (2026-12-06)** :
+        - Le flux officiel *Les Odyssées* n'a **rien publié depuis le 24 juillet 2026**
+          (Camille du Gast). Le flux déclare un `itunes:new-feed-url` ; l'ancienne et la
+          nouvelle adresse renvoient aujourd'hui le même contenu. Les 7 autres séries
+          Odyssées sont des mini-séries closes (2022-2024, Versailles en février 2026).
+        - Ce qui est réellement **arrivé récemment sur Hechicero** : les 10 « Enquêtes au
+          pays de l'étrange » (30 octobre) et un épisode du Louvre (même jour).
+        - Simulation sur les vraies données : fenêtre 1 mois → rien ; 2 ou 3 mois → 3
+          « Enquêtes » (règle du bloc). Pour remettre les épisodes de juillet en avant :
+          `nouveautes.py marquer --podcast lesodyssees --publie-depuis 2026-07-01`
+          → Camille du Gast, Alice, L'Île au trésor, Les Quatre Filles du docteur March,
+          Wendy & Peter Pan.
+        - 📌 Proposition non appliquée : passer l'URL du flux à la nouvelle adresse
+          déclarée, avant que l'ancienne ne disparaisse.
+      - **Unité = l'épisode**, pas le podcast. Ce qui arrive seul chaque semaine, ce sont
+        les épisodes des séries qu'il suit ; et « disparaît quand il est lu » n'a de sens
+        qu'à l'épisode. Un **nouveau podcast** entre par ses **3 épisodes les plus
+        récents** (par date de publication), pas par ses épisodes d'archive.
+      - **Date qui compte = l'arrivée sur Hechicero** (c'est nouveau *pour lui*). Rétro-
+        remplie au premier lancement depuis la date du fichier audio sur le disque, avec
+        la même règle des 3 épisodes pour un podcast arrivé d'un bloc dans la fenêtre.
+      - **Fenêtre** : réglable dans l'admin, 1 / 2 / 3 mois, 1 mois par défaut.
+      - **Sortie de la liste** : épisode écouté à **≥ 80 %** de sa durée (somme des
+        `listened_s` de `tracking.db`, ou `completed`). Un appui par erreur ne le retire
+        pas ; un épisode commencé reste.
+      - **Affichage** : 20 épisodes au maximum, **le plus récent en premier**. C'est une
+        limite d'affichage, pas de stock : le tampon garde tout ce qui est nouveau et non
+        écouté dans la fenêtre, et les suivants remontent à mesure qu'il écoute.
+      - **Tuile** : à côté de Webradio, dans la grille FR (« Nouveautés ») et ES
+        (« Novedades »), chaque langue ne listant que ses podcasts (champ `langue` — voir
+        Z13). Toujours au même endroit ; pastille = nombre total d'épisodes du tampon ;
+        tampon vide → « Rien de nouveau pour l'instant » / « Nada nuevo por ahora ».
+      - **Écran** : celui des favoris (TICKET-046) — jaquette, titre de l'épisode, un
+        appui lance la lecture.
+      - **Données — premier chantier** : le catalogue ne porte aucune date aujourd'hui.
+        L'ingestion connaît `published` (`rss_ingest/parser.py`) sans l'écrire.
+        Proposition : un index séparé `data/arrivees.json` (épisode → date d'arrivée,
+        date de publication), écrit **atomiquement**, plutôt que de modifier le format de
+        `data.json` — moins de risque sur Z5 et Z9.
+      - **Calcul local**, sans réseau (invariant). Rafraîchi au retour à l'accueil, sans
+        boucle qui réarme la veille (Z4).
+      - **Gardes à écrire** : tests de décision sans Pi (règle des 3 épisodes, seuil 80 %,
+        fenêtre, tri, plafond 20 / tampon complet), et au smoke test : index présent et
+        valide, endpoint qui ne renvoie que la langue demandée et aucun épisode écouté.
+      - 🔭 Phase 2, hors périmètre : pastille « nouveau » sur la jaquette du podcast dans
+        la grille habituelle.
+
 - [ ] TICKET-157 — IHM — Le mode anniversaire ne s'est pas affiché le 20 novembre (2026-11-20)
       - **Cause** : `ANNIV_ACTIVE` et `NOEL_ACTIVE` ne sont évalués qu'**au chargement de
         la page**. Le kiosque tourne des jours sans recharger (TICKET-114 rafraîchit le

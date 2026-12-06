@@ -8,10 +8,26 @@
 #      `zwlr_output_power_management_v1`.
 #   2. `wlr-randr --off/--on` — retenu faute de mieux, avec un rebond de mode
 #      pour forcer un modeset (TICKET-115).
-#   3. **`wlopm` à nouveau, et c'est la bonne** — depuis labwc 0.20.1 /
-#      wlroots 0.20.2, le protocole est exposé. Vérifié le 2026-09-16 :
-#      `wlopm` répond `HDMI-A-1 on`, et pendant une extinction par wlopm
-#      `wlr-randr` rapporte toujours `Enabled: yes`.
+#   3. **`wlopm` pour ÉTEINDRE, rebond de mode pour RALLUMER** — depuis
+#      labwc 0.20.1 / wlroots 0.20.2 le protocole d'alimentation est exposé,
+#      et `wlopm --off` coupe le rétroéclairage **sans** désactiver la sortie
+#      (`wlr-randr` rapporte toujours `Enabled: yes`). C'est ce qui évite la
+#      porte à sens unique ci-dessous.
+#
+#      ⚠️ MAIS `wlopm` n'est fiable QUE pour éteindre. Vérifié le 2026-09-26 :
+#        · `wlopm --on` échoue — `ERROR: Setting power mode ... failed` — **en
+#          renvoyant 0**. Son code de retour ne veut rien dire, on lit son
+#          message d'erreur.
+#        · son état rapporté est FAUX : il annonce `off` sur un écran qui
+#          affiche, avant comme après la récupération.
+#      Le rallumage passe donc par le **rebond de mode**, qui a ramené l'image
+#      ce jour-là, les deux `wlr-randr` à 0.
+#      ⚠️ Le rebond n'est pas infaillible non plus : le 2026-08-25 il n'avait
+#      rien rétabli sur un décrochage de la dalle (TICKET-149).
+#
+#      📌 Aucune des deux briques ne sait dire si l'écran AFFICHE. La seule
+#      source d'état digne de confiance est NOTRE PROPRE JOURNAL — c'est nous
+#      qui éteignons, et nous seuls (`derniere_bascule`).
 #
 # 🔴 ET SURTOUT : la même mise à jour a rendu `wlr-randr --off` DESTRUCTEUR.
 # Une fois la sortie désactivée, tout rallumage échoue — y compris un `--on`
@@ -243,6 +259,53 @@ prendre_verrou_ou_renoncer() {
 # `wlr-randr --off`. Un écran qui reste allumé coûte 664 mA ; un écran qu'on ne
 # peut plus rallumer rend l'objet inutilisable pour un enfant de 7 ans. En cas
 # de doute, on laisse allumé.
+# ⚠️⚠️ `wlopm` MENT DEUX FOIS, vérifié le 2026-09-26 :
+#
+#   1. **Son code de retour ne veut rien dire.** `wlopm --on HDMI-A-1` affiche
+#      `ERROR: Setting power mode for output 'HDMI-A-1' failed.` et renvoie
+#      quand même **0**. Un `if wlopm --on …; then` conclut donc à la réussite
+#      sur un échec — exactement le défaut silencieux qu'on venait de corriger
+#      sur `wlr-randr`, réintroduit ailleurs le lendemain.
+#   2. **Son état rapporté est faux.** Il annonce `HDMI-A-1 off` alors que
+#      l'écran affiche normalement, avant comme après le rebond de mode qui a
+#      rétabli l'image.
+#
+# 📌 Conséquence : on ne DÉCIDE jamais d'après wlopm, et on ne se fie jamais à
+# son statut de sortie. On lit son message d'erreur, seule information fiable
+# qu'il produise.
+executer_wlopm() {
+    local sortie
+    sortie=$(wlopm "$@" 2>&1)
+    if echo "$sortie" | grep -qi "error"; then
+        log_dpms "⛔ ÉCHEC wlopm $* — ${sortie}"
+        return 1
+    fi
+    return 0
+}
+
+# ── La seule source d'état digne de confiance : NOTRE PROPRE JOURNAL ────────
+# `wlopm` ment sur l'état, `wlr-randr` ne connaît que la configuration de la
+# sortie (toujours `Enabled: yes` depuis qu'on n'utilise plus `--off`) — ni
+# l'un ni l'autre ne dit si l'écran AFFICHE. Mais c'est nous qui l'éteignons,
+# et nous seuls : il suffit donc de relire la dernière bascule qu'on a écrite.
+#
+# ⚠️ `grep -a` obligatoire (octets NUL dans le journal, cf. duree_extinction).
+#
+# ⚠️ TICKET-159 (2026-12-06) : seule une extinction RÉUSSIE compte comme « off ».
+# La version précédente prenait la dernière ligne commençant par `off`, donc
+# « off — extinction demandée », écrite AVANT la tentative. Quand wlopm refusait
+# (09:12 ce jour-là), l'écran restait allumé mais le journal disait « off » : le
+# `on` suivant envoyait un wlopm --on inutile au lieu de ne rien faire, et sur un
+# refus de wlopm il aurait REBONDI — un clignotement à l'appui du bouton antenne,
+# la régression du TICKET-115bis par un autre chemin. Toute ligne `on` compte,
+# elle : après chacune, l'écran est censé afficher.
+derniere_bascule() {
+    tac "$LOGFILE" 2>/dev/null \
+        | grep -a -m1 -E '\] (off +— rétroéclairage coupé|on )' \
+        | grep -a -oE '\] (off|on) ' \
+        | tr -d '] '
+}
+
 etat_alimentation() {
     # "on", "off", ou vide si wlopm ne répond pas / protocole absent.
     wlopm 2>/dev/null | awk -v out="$OUTPUT" '$1 == out { print $2; exit }'
@@ -256,7 +319,7 @@ case "${1:-off}" in
             log_dpms "        volontairement : wlr-randr --off ne se rallume plus (TICKET-154)"
             exit 1
         fi
-        if wlopm --off "$OUTPUT" 2>/dev/null; then
+        if executer_wlopm --off "$OUTPUT"; then
             log_dpms "off    — rétroéclairage coupé (wlopm), sortie laissée configurée"
         else
             log_dpms "⛔ off — wlopm a échoué. Écran laissé ALLUMÉ volontairement (TICKET-154)"
@@ -291,10 +354,24 @@ case "${1:-off}" in
             # `wlopm --on` rallume le rétroéclairage et ne fait rien s'il est
             # déjà allumé. JAMAIS de rebond ici — ce chemin est celui du bouton
             # GPIO23, tout effet visible y serait ressenti à chaque pression.
-            if wlopm --on "$OUTPUT" 2>/dev/null; then
-                log_dpms "on     — déjà actif (sortie configurée), rétroéclairage assuré par wlopm"
+            if [ "$(derniere_bascule)" != "off" ]; then
+                # Personne n'a éteint : l'écran affiche déjà. Ne RIEN faire.
+                # Ce chemin est celui du bouton antenne (GPIO23) : tout effet
+                # visible ici serait ressenti à chaque pression (TICKET-115bis).
+                log_dpms "on     — déjà actif, aucune action"
+            elif executer_wlopm --on "$OUTPUT"; then
+                log_dpms "on     — rétroéclairage rétabli (wlopm)"
             else
-                log_dpms "on     — déjà actif (sortie configurée) ; wlopm a refusé, aucun rebond volontairement"
+                # wlopm a refusé. Le rebond de mode est la récupération qui
+                # fonctionne — vérifié le 2026-09-26, image revenue, deux
+                # commandes à 0. Il est légitime ICI parce que notre journal
+                # dit que l'écran est éteint : aucun risque de clignotement.
+                # ⚠️ Il n'est pas infaillible : le 2026-08-25 il avait échoué
+                # sur un décrochage de la dalle (TICKET-149).
+                log_dpms "on     — wlopm a refusé, repli sur le rebond de mode"
+                prendre_verrou_ou_renoncer "on" || exit 0
+                bounce_mode || { log_dpms "on     — ⛔ LE REBOND A AUSSI ÉCHOUÉ"; exit 1; }
+                log_dpms "on     — terminé par rebond · extinction=$(duree_extinction) temp=$(temperature_soc)"
             fi
         fi
         ;;
@@ -305,8 +382,9 @@ case "${1:-off}" in
         # d'abord wlopm, puis le rebond de mode — ce dernier reste la seule
         # arme contre le décrochage du récepteur HDMI (TICKET-149).
         log_dpms "rescue — demandé (alimentation: $(etat_alimentation), $(output_enabled))"
-        wlopm --off "$OUTPUT" 2>/dev/null && sleep 1 && wlopm --on "$OUTPUT" 2>/dev/null \
-            && log_dpms "rescue — cycle wlopm effectué"
+        if executer_wlopm --off "$OUTPUT" && sleep 1 && executer_wlopm --on "$OUTPUT"; then
+            log_dpms "rescue — cycle wlopm effectué"
+        fi
         prendre_verrou_ou_renoncer "rescue" || exit 0
         if bounce_mode; then
             log_dpms "rescue — terminé"

@@ -44,6 +44,10 @@ data/favoris.json
 data/ui_request.json
 data/nav_context.json
 data/radio_pause_state.json
+# TICKET-158 : index des arrivées (Nouveautés), réécrit à chaque ingestion
+data/arrivees.json
+data/arrivees.json.tmp
+data/arrivees.lock
 # Ajoutés le 2026-08-04 : purs états runtime, réécrits en permanence par les
 # services. Ils apparaissaient en `M` dans chaque `git status` et se glissaient
 # dans les commits sans rapport.

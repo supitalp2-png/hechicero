@@ -1104,6 +1104,28 @@ if (isset($_GET['action'])) {
         exit;
     }
 
+    // TICKET-158 — dossier « Nouveautés » / « Novedades ». Toutes les règles
+    // (fenêtre, 80 % écouté, langue, tri, plafond de 20) vivent dans
+    // scripts/nouveautes.py, testées sans Pi par test_nouveautes.py : ce endpoint
+    // ne fait que relayer, sous délai de garde (TICKET-152). Une seule source de
+    // vérité, plutôt qu'une règle réécrite en PHP qui finirait par diverger.
+    if ($action === 'nouveautes') {
+        header('Content-Type: application/json; charset=utf-8');
+        $langue = ($_GET['langue'] ?? 'fr') === 'es' ? 'es' : 'fr';
+        $cmd = 'timeout 8 /usr/bin/python3 '
+             . escapeshellarg($projectRoot . '/scripts/nouveautes.py')
+             . ' liste --langue ' . escapeshellarg($langue) . ' 2>/dev/null';
+        $out = shell_exec($cmd);
+        $res = $out ? json_decode($out, true) : null;
+        if (!is_array($res)) {
+            echo json_encode(['ok' => false, 'erreur' => 'calcul_impossible',
+                              'langue' => $langue, 'total' => 0, 'items' => []]);
+            exit;
+        }
+        echo json_encode($res, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
     // TICKET-114 — signature de data.json, pour savoir si le catalogue a changé
     // sans retransférer les ~700 Ko du fichier. Deux stat() suffisent, donc
     // c'est assez léger pour un polling à 10 s côté kiosque.

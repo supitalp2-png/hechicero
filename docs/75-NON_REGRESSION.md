@@ -476,6 +476,14 @@ TICKET-102 en pire. Vérifié automatiquement : le smoke test §3 lit le corps d
 **Test de garde** : smoke test §3 (battement armé + absence d'effet sur le timer de veille)
 et §5 (service actif + fraîcheur du battement, `fail` au-delà de 60 s).
 
+⚠️ **TICKET-159 — l'état de l'écran se lit dans les lignes de RÉSULTAT, jamais de
+DEMANDE.** `screen_dpms.sh` déduit « éteint / allumé » de son propre journal (wlopm ment,
+wlr-randr ne sait pas). Il écrit « off — extinction demandée » avant d'essayer : compter
+cette ligne, c'est croire éteint un écran que wlopm a refusé d'éteindre, puis agir — voire
+rebondir — à l'appui suivant du bouton antenne. Seule « off — rétroéclairage coupé »
+vaut extinction. Règle générale : tout journal qui sert d'état ne doit être lu que sur ses
+lignes de résultat. Garde : smoke test §1, test de décision sur `derniere_bascule()`.
+
 ---
 
 ### 🟠 Z5 — `data.json` et rafraîchissement du catalogue
@@ -908,6 +916,92 @@ les en-têtes réellement renvoyés (`warn` si absent).
 
 ---
 
+### 🔴 Z14 — Dalle tactile : prouver la présence avant de chercher une cause
+
+**Le piège** : un écran qui ne réagit plus au doigt ressemble **exactement** à un bug d'IHM,
+de compositeur ou de navigateur. Le 2026-10-18, le tactile est tombé le matin d'une mise à
+jour de 82 paquets. La corrélation était si belle qu'on a cherché une heure du côté de
+Chromium 155, de PipeWire, des greffons `*-ejecter` et d'un éventuel retour arrière de
+paquets — alors que le contrôleur **avait purement disparu du bus USB**, et que `lsusb`
+le disait en dix secondes.
+
+**La règle** : `libinput` est **deux étages sous labwc**. S'il n'expose pas de périphérique
+tactile, aucune hypothèse logicielle au-dessus n'a de sens, et relancer Chromium ou le
+compositeur ne peut rien changer. C'est la première chose à établir, avant toute autre.
+
+**Signature du défaut mécanique**, telle qu'on l'a observée :
+
+- énumérations en boucle — 10 en 42 s, les instances HID défilant de `.0002` à `.000F` ;
+- `device not accepting address N, error -71` (EPROTO) et
+  `Device not responding to setup address` ;
+- après un cycle `uhubctl`, le port affiche `power` **sans** `connect` — le périphérique ne
+  tire même plus sa résistance de présence, à comparer avec la ligne du DAC audio qui montre
+  `power enable connect` ;
+- le comportement **change quand on manipule le câble** : c'est la preuve, pas un indice.
+
+**Le piège dans le piège** : la corrélation temporelle avec une mise à jour peut être fausse
+et pourtant parfaitement sincère. Ici le compteur d'énumérations par démarrage a tranché —
+12 la veille au matin **avant** toute mise à jour, 0 les deux démarrages suivants (dalle
+absente), 10 le jour même. La dégradation précédait la mise à jour de deux jours ; personne
+n'avait touché l'écran entre-temps, d'où l'illusion d'une rupture nette.
+
+⚠️ **Erreur de méthode à ne pas refaire** : le premier relevé a été fait avec
+`grep … | tail -20`, ce qui a **coupé le début de l'histoire** et fait conclure à une
+« arrivée tardive » du périphérique qui était un artefact de la commande. Sur un journal
+qu'on lit pour établir une chronologie, pas de `tail`.
+
+**Matériel** : contrôleur `1a86:e2e3` (wch.cn `USB2IIC_CTP_CONTROL`) du JRP7003, en USB
+full-speed. Il est sur la **même carte** que le récepteur HDMI de la dalle — voir Z4 et
+TICKET-149.
+
+**Historique** : TICKET-156
+
+**Correctif** : mécanique. Réasseoir le connecteur, puis **immobiliser le câble** (décharge
+de traction près du connecteur). Tant que le câble peut bouger, la panne revient.
+
+**Test de garde** : smoke test §1 — présence du périphérique sur le bus (`fail` si absent,
+avec l'ordre explicite de ne chercher aucune cause logicielle), présence du nœud d'entrée
+(`fail` si le périphérique USB est là mais pas le nœud : pilote HID en échec), et comptage
+des énumérations depuis le démarrage (`fail` au-delà de deux, avec les lignes `error -71`
+à l'appui). Aucun effet de bord : lecture du bus et comptage dans le journal.
+
+---
+
+### 🟡 Z15 — Nouveautés : un index à côté du catalogue, des règles à un seul endroit
+
+**Ce qui est en jeu** : le dossier « Nouveautés » / « Novedades » (TICKET-158) dépend de
+trois sources — `data.json` (le catalogue), `data/arrivees.json` (date d'arrivée de chaque
+épisode, tenue par `scripts/nouveautes.py indexer` en fin d'ingestion) et `tracking.db`
+(ce qui a été écouté). Aucune ne suffit seule.
+
+**Les pièges** :
+
+- **Règle réécrite deux fois.** Toutes les règles (3 épisodes pour un nouveau podcast,
+  arrivée en bloc au-delà de 5, fenêtre en mois calendaires, 80 % écouté, tri, plafond de 20)
+  sont dans `nouveautes.py`. `radio.php` ne fait que relayer. Ne jamais en recopier une en
+  PHP ou en JS : c'est la duplication IHM admin / IHM enfant de Z11, en pire.
+- **Base illisible = « rien d'écouté ».** Si `www-data` ne peut pas lire `tracking.db`,
+  le défaut naturel ferait réapparaître tout ce qu'il a déjà écouté, sans erreur. Le calcul
+  renvoie donc `ecoutes_indisponibles: true`, et le smoke test échoue dessus. sqlite3 est
+  ouvert en `mode=rw` pour ne jamais créer une base vide si le fichier manque.
+- **Langue** : le champ est `langue` dans `data.json`. Voir Z13.
+- **Index perdu** : s'il est supprimé, la reconstruction repart des dates de fichier
+  audio. Une restauration de sauvegarde qui remet toutes les dates au même jour ferait
+  passer chaque podcast pour « arrivé d'un bloc » : seuls ses 3 plus récents
+  redeviendraient des nouveautés. Acceptable, mais à savoir.
+- **Format de `data.json` inchangé**, volontairement (Z5, Z9). Ne pas y ajouter les dates.
+
+**Fichiers** : `scripts/nouveautes.py`, `scripts/rss_ingest/ingest.py` (appel en fin
+d'ingestion, jamais bloquant), `web/lecteur/radio.php` (`action=nouveautes`),
+`web/lecteur/index.html` (tuile, écran `nouveautes`), `web/index.php` (réglages).
+
+**Test de garde** : smoke test §2 — `test_nouveautes.py` (52 tests de décision ; chaque
+règle a été cassée volontairement pour vérifier qu'un test tombe), index lisible, et la
+**réponse d'Apache** pour fr et es : `ok`, base de suivi lisible par `www-data`, aucun
+podcast de la mauvaise langue, 20 épisodes au plus.
+
+---
+
 ## 5. Dette de test — zones sans garde automatique
 
 Par ordre d'urgence. C'est la liste de travail de ce document.
@@ -922,6 +1016,7 @@ Par ordre d'urgence. C'est la liste de travail de ce document.
 | Z7 hors réseau | Lecture d'un podcast local, réseau coupé | — |
 | ~~Z9 intégrité~~ | ✅ **couvert** depuis le 2026-08-17 : `check_integrity.py` intégré au smoke test §9, sous `timeout 25`. Il existait depuis longtemps mais n'était lancé qu'à la main, donc jamais. ⚠️ **Le tri par gravité est essentiel** : le script classe en `ERR` autant « un épisode du catalogue sans son fichier » (cassé → `fail`) que « des fichiers hors catalogue » (poids mort → `warn`). Sans ce tri, 9 podcasts retirés de la config faisaient passer 359 lignes en `ERR` et la suite entière au rouge, alors que tout fonctionnait. | — |
 | Z11 domotique | Cohérence lumière entre `domotique.php` et `lecteur/index.html` | — |
+| ~~Z14 dalle tactile~~ | ✅ **couvert** depuis le 2026-10-18 : le smoke test §1 prouve la présence du contrôleur sur le bus, l'existence du nœud d'entrée et compte les décrochages. La garde répond à la question qu'on a mis une heure à se poser. | TICKET-156 |
 | ~~Z8 batterie — arrêt d'urgence~~ | ✅ **PROUVÉ EN RÉEL le 2026-08-17** : décharge complète jusqu'à **15 %**, le Pi s'est éteint. Premier exercice réussi du chemin réparé par TICKET-121 (le `shutdown` sans `sudo`). Marge relevée : ≈ 3,49 V sous −2038 mA, contre 3,15 V au seuil constructeur. | TICKET-121 |
 | ~~Z8 batterie — cycles~~ | ✅ **couvert** depuis le 2026-08-17 : `scripts/test_batterie.py`, 24 assertions sur les mesures réelles (détection charge/décharge par le signe + bande morte, clôture de cycle interrompue par l'arrêt). Smoke test §5. | TICKET-133 |
 | Z8 batterie — modèle d'autonomie | Les estimations reposent sur un seul cycle, lui-même faussé avant le correctif de TICKET-133. À réévaluer après plusieurs cycles complets — c'est aussi à ce moment-là que le seuil de coupure de 15 % pourra être réinterrogé. | TICKET-133 |

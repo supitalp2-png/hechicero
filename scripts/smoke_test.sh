@@ -22,7 +22,8 @@ ACCESS_LOG="/var/log/apache2/access.log"
 # script, sinon le test passe en avertissement et on finit par l'ignorer.
 # 2026-08-04 933e04d7… — réécriture TICKET-115bis (off/on/rescue/status)
 # 2026-08-05 270794ad… — TICKET-123, journalisation de l'appelant
-SCREEN_MD5_ATTENDU="02964666f1b89f67a61f6121edf3dea1"   # 2026-09-16 : decision sur wlr-randr, jamais sur wlopm (TICKET-154)
+# 2026-09-26 b5242873… — wlopm ment (code 0 sur échec, état faux), état lu dans notre journal
+SCREEN_MD5_ATTENDU="8f410a5f90ea208dd3c3f35079f22550"   # 2026-12-06 : TICKET-159, une extinction échouée n'est pas une extinction
 
 export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -58,6 +59,30 @@ else
             fail "action '$act' MANQUANTE"
         fi
     done
+    # TICKET-159 — une extinction ÉCHOUÉE n'est pas une extinction. derniere_bascule()
+    # retenait « off — extinction demandée », écrit AVANT la tentative : après un refus
+    # de wlopm (2026-12-06 09:12), l'écran restait allumé mais le script le croyait
+    # éteint, et le `on` suivant agissait au lieu de ne rien faire — avec un rebond,
+    # donc un clignotement, si wlopm refusait aussi le rallumage. Test de DÉCISION sur
+    # des journaux fabriqués : la fonction réelle, extraite du script, sans rien appeler.
+    fn_bascule=$(sed -n '/^derniere_bascule() {/,/^}/p' "$ROOT/scripts/screen_dpms.sh")
+    j_test=$(mktemp)
+    bascule_de() { printf '%s\n' "$@" > "$j_test"; LOGFILE="$j_test" bash -c "$fn_bascule"$'\n'"derniere_bascule"; }
+    P='2026-12-06 09:12:37 [sh<-swayidle]'
+    r1=$(bascule_de "$P on     — déjà actif, aucune action" "$P off    — extinction demandée" \
+                    "$P ⛔ ÉCHEC wlopm --off HDMI-A-1 — ERROR: failed." \
+                    "$P ⛔ off — wlopm a échoué. Écran laissé ALLUMÉ volontairement (TICKET-154)")
+    r2=$(bascule_de "$P on     — déjà actif, aucune action" "$P off    — extinction demandée" \
+                    "$P off    — rétroéclairage coupé (wlopm), sortie laissée configurée")
+    r3=$(bascule_de "$P off    — rétroéclairage coupé (wlopm), sortie laissée configurée" \
+                    "$P on     — rétroéclairage rétabli (wlopm)")
+    rm -f "$j_test"
+    if [ "$r1" != "off" ] && [ "$r2" = "off" ] && [ "$r3" = "on" ]; then
+        pass "état de l'écran : une extinction échouée ne compte pas comme éteint (TICKET-159)"
+    else
+        fail "état de l'écran mal déduit du journal (échec→$r1, réussi→$r2, rallumé→$r3) (TICKET-159)"
+    fi
+
     # Comportement anti-clignotement : sur écran ALLUMÉ, 'on' ne doit rien faire.
     # C'est la régression du bouton GPIO23 (TICKET-115bis) qu'on surveille ici.
     #
@@ -98,6 +123,65 @@ else
     else
         warn "wlr-randr indisponible (pas de session Wayland ici ?) — test écran sauté"
     fi
+fi
+
+# ── TICKET-156 — la dalle tactile est-elle électriquement là ? ──────────────
+# Le 2026-10-18 le tactile a cessé de répondre. On a cherché une heure dans
+# les 82 paquets d'une mise à jour faite le matin même, alors que le bus USB
+# donnait la réponse en dix secondes : le contrôleur avait disparu.
+#
+# Le piège : un écran qui ne réagit plus au doigt ressemble exactement à un
+# bug d'IHM, de compositeur ou de navigateur. Ce n'en est pas un tant qu'on
+# n'a pas prouvé que le périphérique est présent. `libinput` est DEUX étages
+# sous labwc : s'il ne voit rien, aucune piste logicielle n'a de sens, et
+# relancer Chromium ne peut rien changer.
+#
+# La signature du défaut mécanique : le contrôleur énumère puis se déconnecte
+# en boucle (10 fois en 42 s le 2026-10-18), avec des `error -71` (EPROTO) et
+# des « Device not responding to setup address ». Un câble immobilisé énumère
+# UNE fois par démarrage ; au-delà de deux, le contact lâche.
+#
+# Autre repère utile, hors de portée d'un test : après un cycle uhubctl, le
+# port affichait `power` SANS `connect` — le périphérique ne tirait même plus
+# sa résistance de présence.
+#
+# Aucun effet de bord : on lit le bus et on compte dans le journal.
+# 1a86:e2e3 = wch.cn USB2IIC_CTP_CONTROL, le contrôleur tactile du JRP7003.
+usb_tactile=""
+for d in /sys/bus/usb/devices/*/; do
+    [ -r "$d/idVendor" ] || continue
+    if [ "$(cat "$d/idVendor" 2>/dev/null)" = "1a86" ] &&
+       [ "$(cat "$d/idProduct" 2>/dev/null)" = "e2e3" ]; then
+        usb_tactile="${d%/}"
+        break
+    fi
+done
+
+if [ -n "$usb_tactile" ]; then
+    pass "contrôleur tactile présent sur le bus ($(basename "$usb_tactile"))"
+else
+    fail "contrôleur tactile ABSENT du bus USB — ne chercher AUCUNE cause logicielle (TICKET-156)"
+    echo "     → câble/connecteur de la dalle : réasseoir, immobiliser, changer le câble" | sed 's/^/  /'
+fi
+
+# Le périphérique USB ne suffit pas : il faut un nœud d'entrée exposé.
+if grep -q "USB2IIC_CTP_CONTROL" /proc/bus/input/devices 2>/dev/null; then
+    pass "nœud d'entrée tactile exposé au compositeur"
+elif [ -n "$usb_tactile" ]; then
+    fail "périphérique USB présent mais AUCUN nœud d'entrée — pilote HID en échec (TICKET-156)"
+fi
+
+# Battements du contact : une énumération par démarrage, pas dix.
+enum_tactile=$(journalctl -b --no-pager 2>/dev/null |
+               grep -ac "Product: USB2IIC_CTP_CONTROL" || true)
+if [ "${enum_tactile:-0}" -eq 0 ]; then
+    [ -n "$usb_tactile" ] && warn "journal illisible — comptage des décrochages tactiles inopérant"
+elif [ "$enum_tactile" -le 2 ]; then
+    pass "dalle tactile stable depuis le démarrage ($enum_tactile énumération)"
+else
+    fail "dalle tactile a décroché $enum_tactile fois depuis le démarrage — contact mécanique (TICKET-156)"
+    journalctl -b --no-pager 2>/dev/null |
+        grep -aE "error -71|not responding to setup address" | tail -3 | sed 's/^/     /'
 fi
 
 titre "2. Backend lecteur (TICKET-114)"
@@ -233,6 +317,63 @@ if [ -n "$mtime" ] && [ "$mtime" -gt 0 ] 2>/dev/null && [ -n "$size" ] && [ "$si
     pass "endpoint data_version OK (mtime=$mtime, size=$size)"
 else
     fail "endpoint data_version : réponse inattendue → $rep"
+fi
+
+# ── TICKET-158 — dossier « Nouveautés » / « Novedades » ─────────────────────
+# Toutes les règles vivent dans scripts/nouveautes.py. Trois niveaux de preuve :
+#  1. tests de DÉCISION sans Pi (règle des 3 épisodes, 80 %, fenêtre, tri, plafond) ;
+#  2. l'index des arrivées existe et se lit ;
+#  3. la RÉPONSE d'Apache (pas le script lancé à la main) : c'est www-data qui
+#     exécute le calcul, avec ses droits sur tracking.db — leçon de Z12 : vérifier
+#     ce qui arrive à l'écran, pas ce qui est sur le disque.
+# Pièges surveillés : un podcast rangé dans la mauvaise langue (Z13) et une base de
+# suivi illisible traitée en silence comme « rien d'écouté », qui ferait réapparaître
+# tout ce qu'il a déjà écouté.
+NV_TEST="$ROOT/scripts/test_nouveautes.py"
+if [ -f "$NV_TEST" ]; then
+    if sortie_nv=$(timeout 20 python3 "$NV_TEST" 2>&1); then
+        pass "nouveautés : règles de décision conformes (TICKET-158)"
+    else
+        fail "nouveautés : règle de décision cassée (TICKET-158)"
+        echo "$sortie_nv" | grep '❌' | head -6 | sed 's/^/     /'
+    fi
+else
+    warn "test_nouveautes.py absent — règles des nouveautés non couvertes (TICKET-158)"
+fi
+
+if [ ! -f "$ROOT/data/arrivees.json" ]; then
+    warn "data/arrivees.json absent — lancer : python3 scripts/nouveautes.py indexer (TICKET-158)"
+elif ! python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$ROOT/data/arrivees.json" 2>/dev/null; then
+    fail "data/arrivees.json illisible — le dossier Nouveautés est vide (TICKET-158)"
+else
+    pass "index des arrivées lisible (TICKET-158)"
+    for lg in fr es; do
+        rep_nv=$(curl -s --max-time 12 "http://localhost/lecteur/radio.php?action=nouveautes&langue=$lg")
+        verdict=$(printf '%s' "$rep_nv" | python3 -c '
+import json, sys
+lg, data_path = sys.argv[1], sys.argv[2]
+try:
+    r = json.load(sys.stdin)
+except Exception:
+    print("KO réponse non JSON"); sys.exit()
+if not r.get("ok"):
+    print("KO " + str(r.get("erreur", "ok=false"))); sys.exit()
+if r.get("ecoutes_indisponibles"):
+    print("KO base de suivi illisible par www-data : les épisodes écoutés réapparaîtraient"); sys.exit()
+langues = {p.get("id"): p.get("langue") for p in json.load(open(data_path)).get("podcasts", [])}
+mauvais = [i["podcast_id"] for i in r.get("items", []) if langues.get(i["podcast_id"]) != lg]
+if mauvais:
+    print("KO mauvaise langue : " + ", ".join(sorted(set(mauvais))[:4])); sys.exit()
+if len(r.get("items", [])) > 20:
+    print("KO plus de 20 épisodes affichés"); sys.exit()
+print("OK %d en attente, %d affichés, %s mois, ordre %s" % (
+    r.get("total", 0), len(r.get("items", [])), r.get("mois"), r.get("ordre")))
+' "$lg" "$DATA_JSON" 2>&1)
+        case "$verdict" in
+            OK*) pass "endpoint nouveautés ($lg) : ${verdict#OK } (TICKET-158)" ;;
+            *)   fail "endpoint nouveautés ($lg) : ${verdict#KO } (TICKET-158)" ;;
+        esac
+    done
 fi
 
 titre "3. Frontend lecteur (TICKET-114)"
@@ -1473,6 +1614,35 @@ if [ -n "$vieux_iw" ]; then
     echo "     → sudo pkill -f 'iw dev' puis sudo systemctl restart wifi_roam" | sed 's/^/  /'
 else
     pass "aucun scan Wi-Fi bloqué (TICKET-152)"
+fi
+
+# ── TICKET-154 — guetter le correctif amont de labwc ────────────────────────
+# Depuis la mise à jour du 2026-09-16 (labwc 0.9.8 → 0.20.1), éteindre la
+# sortie la laisse DÉSACTIVÉE au niveau du noyau et plus rien ne la rallume :
+# `enabled=disabled`, `dpms=Off`, seul un redémarrage récupère. Vrai pour
+# `wlr-randr --off` comme pour `wlopm --off`.
+#
+# Cause amont, documentée : en 0.20.x `configure_new_output()` valide
+# l'activation via `lab_wlr_scene_output_commit()`, qui saute la validation
+# réelle faute de `needs_frame` — la sortie faisant encore 0×0 au premier
+# passage, `enabled=true` n'est jamais validé.
+# Corrigé par le commit d36348e, publié dans **labwc 0.20.2** le 2026-08-21.
+# archive.raspberrypi.com livrait encore 0.20.1 au 2026-09-27.
+#   · raspberrypi/trixie-feedback#105
+#   · github.com/labwc/labwc/commit/d36348e
+#
+# 📌 Tant que ce contrôle avertit, `screen_off_enabled` DOIT rester à false :
+# la veille passe par le voile noir de la page, la dalle reste alimentée.
+# Coût assumé : 664 mA, soit 1 h 17 d'autonomie (mesuré, TICKET-150).
+ver_labwc=$(dpkg-query -W -f='${Version}' labwc 2>/dev/null)
+if [ -z "$ver_labwc" ]; then
+    warn "labwc introuvable — contrôle du correctif amont inopérant (TICKET-154)"
+elif dpkg --compare-versions "$ver_labwc" ge "0.20.2"; then
+    pass "labwc $ver_labwc ≥ 0.20.2 — le correctif amont est là, RETESTER l'extinction (TICKET-154)"
+    echo "     → wlr-randr --output HDMI-A-1 --off ; sleep 5 ; wlr-randr --output HDMI-A-1 --on" | sed 's/^/  /'
+    echo "     → si Enabled: yes, réactiver screen_off_enabled et récupérer 664 mA" | sed 's/^/  /'
+else
+    warn "labwc $ver_labwc — correctif amont (0.20.2) pas encore packagé, extinction d'écran interdite (TICKET-154)"
 fi
 
 titre "9. Intégrité du catalogue (zone Z9)"

@@ -366,6 +366,28 @@
       background: #120d04;
     }
 
+    /* Tuile Nouveautés / Novedades (TICKET-158) — même gabarit que Webradio, juste
+       après elle, toujours à la même place (un enfant retrouve les choses par leur
+       position). Pastille = nombre total d'épisodes en attente. */
+    .pod-card.nouveautes            { background: #071619; border-color: #0d3a40; }
+    .pod-card.nouveautes:hover      { border-color: #3fd0d8; }
+    .pod-card.nouveautes .pod-label { color: #5fe0e6; }
+    .pod-card.nouveautes.vide .nouv-art svg { opacity: .45; }
+    .nouv-art {
+      position: relative; width: 100%; aspect-ratio: 1/1;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: #051013; gap: 8px;
+    }
+    .nouv-vide { color: #8fb8bb; font-size: .95rem; text-align: center; padding: 0 12px; line-height: 1.25; }
+    .nouv-badge {
+      position: absolute; top: 10px; right: 10px; z-index: 3;
+      min-width: 42px; height: 42px; padding: 0 10px; border-radius: 21px;
+      background: #ff5d5d; color: #fff; font-weight: 800; font-size: 1.35rem;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,.55);
+    }
+    .nouv-badge.hidden, .nouv-vide.hidden { display: none; }
+
     /* ══════════════════════════════ */
     /* MODE NOËL (TICKET-079)        */
     /* Actif décembre uniquement (getMonth()===11), override ?noel=1/0.   */
@@ -912,6 +934,19 @@
   </div>
 
   <!-- ─────────────────────────────── -->
+  <!-- SCREEN — NOUVEAUTÉS (TICKET-158) -->
+  <!-- ─────────────────────────────── -->
+  <div class="screen has-sb hidden" id="nouveautes">
+    <div class="s-header">
+      <button class="btn-back" id="back-pods-nouv"><span class="chev">‹</span>Podcasts</button>
+      <span class="s-title" id="nouv-title">Nouveautés</span>
+    </div>
+    <div class="s-body">
+      <div id="nouv-list" class="ep-list"></div>
+    </div>
+  </div>
+
+  <!-- ─────────────────────────────── -->
   <!-- SCREEN — CHAMBRE (TICKET-112)  -->
   <!-- domotique lampe + volet via passerelle 192.168.1.3:8000 -->
   <!-- ─────────────────────────────── -->
@@ -1206,7 +1241,7 @@
 // ═══════════════════════════════════════
 const el = id => document.getElementById(id);
 
-const ALL_SCREENS = ['home','podcasts','radio-catalog','chapters','favoris','chambre','player','radio-player'];
+const ALL_SCREENS = ['home','podcasts','radio-catalog','chapters','favoris','nouveautes','chambre','player','radio-player'];
 function show(id) {
   currentScreen = id;
   ALL_SCREENS.forEach(s => el(s).classList.add('hidden'));
@@ -1214,6 +1249,11 @@ function show(id) {
   el('statusbar').classList.remove('hidden');
   updateClock();
   updateMiniPlayer();
+  // TICKET-158 : la pastille et la liste se rafraîchissent quand on y revient
+  // (un épisode écouté entre-temps doit disparaître). Pas de boucle périodique :
+  // rien ici ne réarme le timer de veille (zone Z4).
+  if (id === 'podcasts') refreshNouvTile();
+  else if (id === 'nouveautes') refreshNouvList();
 }
 
 function updateMiniPlayer() {
@@ -1663,6 +1703,121 @@ async function openFavoris() {
 }
 
 // ═══════════════════════════════════════
+// NOUVEAUTÉS / NOVEDADES (TICKET-158)
+// ═══════════════════════════════════════
+// Toutes les règles (fenêtre 1-3 mois, sortie à 80 % écouté, langue, tri, 20 au
+// plus) sont côté serveur, dans scripts/nouveautes.py. Ici on affiche, rien de plus.
+// Le cache par langue évite un écran vide pendant le calcul (~150 ms sur le Pi).
+const NOUV_TXT = {
+  fr: { titre: 'Nouveautés', vide: 'Rien de nouveau pour l\'instant',
+        videLong: 'Rien de nouveau pour l\'instant — de nouvelles histoires arrivent bientôt !' },
+  es: { titre: 'Novedades', vide: 'Nada nuevo por ahora',
+        videLong: 'Nada nuevo por ahora — ¡pronto llegarán nuevas historias!' },
+};
+const NOUV_CACHE = { fr: null, es: null };
+// Écran d'où le lecteur a été lancé, pour que « ‹ » y ramène (sinon la liste
+// d'épisodes du podcast). Remis à null dès qu'on lance depuis ailleurs.
+let playerOrigin = null;
+
+function nouvLang() {
+  const l = (selectedLang || 'fr').toLowerCase();
+  return l === 'es' ? 'es' : 'fr';
+}
+
+function escHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+async function fetchNouveautes(lang) {
+  try {
+    const r = await fetch('/lecteur/radio.php?action=nouveautes&langue=' + lang, { cache: 'no-store' });
+    const d = await r.json();
+    if (d && Array.isArray(d.items)) NOUV_CACHE[lang] = d;
+  } catch (_) {}
+  return NOUV_CACHE[lang];
+}
+
+function applyNouvTile(lang) {
+  const tile = el('nouv-tile');
+  if (!tile || tile.dataset.lang !== lang) return;
+  const d = NOUV_CACHE[lang];
+  const total = d ? (d.total || 0) : 0;
+  const badge = tile.querySelector('.nouv-badge');
+  const vide = tile.querySelector('.nouv-vide');
+  badge.textContent = total > 99 ? '99+' : String(total);
+  badge.classList.toggle('hidden', !total);
+  // Tant qu'on ne sait pas (premier calcul en cours), on n'affiche ni l'un ni l'autre.
+  vide.classList.toggle('hidden', !d || total > 0);
+  tile.classList.toggle('vide', !!d && total === 0);
+}
+
+async function refreshNouvTile() {
+  const lang = nouvLang();
+  applyNouvTile(lang);
+  await fetchNouveautes(lang);
+  applyNouvTile(lang);
+}
+
+function renderNouveautes(lang) {
+  const list = el('nouv-list');
+  list.innerHTML = '';
+  const d = NOUV_CACHE[lang];
+  if (!d) return;   // premier calcul en cours : la liste arrive dans un instant
+  if (!d.items.length) {
+    list.innerHTML = `<div style="padding:12px;color:var(--muted)">${NOUV_TXT[lang].videLong}</div>`;
+    return;
+  }
+  d.items.forEach(it => {
+    const row = document.createElement('div');
+    row.className = 'ep-row';
+    row.innerHTML = `
+      <div class="ep-thumb-wrap">
+        <img class="ep-thumb" src="${escHtml(it.image)}" alt="" loading="lazy" draggable="false">
+      </div>
+      <div class="ep-meta">
+        <div class="ep-titre">${escHtml(it.titre)}</div>
+        <div class="ep-duree">${escHtml(it.podcast_titre)}</div>
+      </div>`;
+    row.addEventListener('click', () => playNouveaute(it));
+    list.appendChild(row);
+  });
+}
+
+async function refreshNouvList() {
+  const lang = nouvLang();
+  el('nouv-title').textContent = NOUV_TXT[lang].titre;
+  renderNouveautes(lang);
+  await fetchNouveautes(lang);
+  if (currentScreen === 'nouveautes') renderNouveautes(lang);
+}
+
+function openNouveautes() {
+  show('nouveautes');   // show() déclenche refreshNouvList()
+}
+
+// Lecture dans le contexte NORMAL du podcast : « suivant » enchaîne sur
+// l'épisode suivant de la série, comme depuis sa liste d'épisodes.
+async function playNouveaute(it) {
+  const podcast = DATA?.podcasts?.find(p => p.id === it.podcast_id);
+  if (!podcast) return;
+  const idx = getDisplayItems(podcast).findIndex(ch => ch.id === it.episode_id);
+  if (idx < 0) return;
+  favNavQueue = null;
+  favNavIdx = -1;
+  updateFavNavButtons();
+  syncNavContextToServer();
+  playerOrigin = 'nouveautes';
+  currentPodcast = podcast;
+  await playTrack(idx);
+}
+
+// Libellé du bouton « ‹ » du lecteur : le nom de l'écran où il ramène.
+function playerBackLabel(podcast) {
+  return playerOrigin === 'nouveautes' ? NOUV_TXT[nouvLang()].titre : podcast.titre;
+}
+
+// ═══════════════════════════════════════
 // ÉCRAN CHAMBRE (TICKET-112) — domotique
 // ═══════════════════════════════════════
 // Phase 1 : navigation seule (ouvrir/fermer). Le branchement de la passerelle
@@ -1968,6 +2123,7 @@ function updateFavNavButtons() {
 // être appelé aussi bien au clic initial sur l'écran favoris qu'au
 // suivant/précédent pendant la navigation dans cette liste.
 function playFavItem(f) {
+  playerOrigin = null;   // TICKET-158 : « ‹ » ne ramène plus vers Nouveautés
   updateFavNavButtons();
   syncNavContextToServer(); // pour que le bouton physique reprenne au bon endroit ensuite
   if (f.type === 'radio') {
@@ -2268,7 +2424,7 @@ async function syncNowPlaying() {
 
     el('ctrl-pod').textContent        = podcast.titre;
     el('ctrl-ep').textContent         = ch.titre;
-    el('player-back-lbl').textContent = podcast.titre;
+    el('player-back-lbl').textContent = playerBackLabel(podcast);
     el('player-art').src              = ch.image || podcast.image;
     el('player-art').alt              = podcast.titre;
     el('t-total').textContent         = fmtDur(ch.duree);
@@ -2640,6 +2796,30 @@ function renderPodcasts() {
     <div class="pod-label">Webradio</div>`;
   w.addEventListener('click', () => openRadioCatalog());
   grid.insertBefore(w, grid.firstChild);
+
+  // Tuile Nouveautés / Novedades (TICKET-158) — juste après Webradio.
+  const n = document.createElement('div');
+  n.className = 'pod-card nouveautes';
+  n.id = 'nouv-tile';
+  n.dataset.lang = lang;
+  n.innerHTML = `
+    <div class="nouv-art">
+      <svg width="92" height="92" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M40 8 L47 31 L71 31 L52 45 L59 69 L40 55 L21 69 L28 45 L9 31 L33 31 Z"
+              fill="#0b2a2e" stroke="#5fe0e6" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M40 22 L43.5 34 L56 34 L46 41.5 L49.5 54 L40 46.5 L30.5 54 L34 41.5 L24 34 L36.5 34 Z"
+              fill="#f0cc58" opacity=".9"/>
+        <circle cx="66" cy="12" r="2.4" fill="#f0cc58"/>
+        <circle cx="13" cy="15" r="1.8" fill="#5fe0e6"/>
+        <circle cx="70" cy="58" r="1.6" fill="#5fe0e6"/>
+      </svg>
+      <div class="nouv-vide hidden">${NOUV_TXT[lang].vide}</div>
+      <div class="nouv-badge hidden"></div>
+    </div>
+    <div class="pod-label">${NOUV_TXT[lang].titre}</div>`;
+  n.addEventListener('click', () => openNouveautes());
+  grid.insertBefore(n, w.nextSibling);
+  refreshNouvTile();
 }
 
 // ═══════════════════════════════════════
@@ -2738,6 +2918,7 @@ async function seekCurrent(seconds) {
 // ═══════════════════════════════════════
 function openPodcast(id) {
   if (!DATA) return;
+  playerOrigin = null;   // TICKET-158 : on est entré par le podcast, « ‹ » ramène à ses épisodes
   currentPodcast = DATA.podcasts.find(p => p.id === id);
   if (!currentPodcast) return;
   el('ch-title').textContent = currentPodcast.titre;
@@ -2822,7 +3003,7 @@ async function playTrack(idx) {
 
   el('ctrl-pod').textContent        = currentPodcast.titre;
   el('ctrl-ep').textContent         = ch.titre;
-  el('player-back-lbl').textContent = currentPodcast.titre;
+  el('player-back-lbl').textContent = playerBackLabel(currentPodcast);
   el('player-art').src              = ch.image || currentPodcast.image;
   el('player-art').alt              = currentPodcast.titre;
   el('prog-fill').style.width       = '0%';
@@ -3004,7 +3185,10 @@ el('btn-es').addEventListener('click', async () => {
 el('back-home').addEventListener('click', () => show('home'));
 el('back-pods-radio').addEventListener('click', () => show('podcasts'));
 el('back-pods-ch').addEventListener('click', () => { show('podcasts'); });
-el('back-ch').addEventListener('click', () => { show('chapters'); });
+el('back-ch').addEventListener('click', () => {
+  show(playerOrigin === 'nouveautes' ? 'nouveautes' : 'chapters');
+});
+el('back-pods-nouv').addEventListener('click', () => show('podcasts'));
 el('back-radio-catalog').addEventListener('click', () => { show('radio-catalog'); });
 el('back-favoris').addEventListener('click', () => show('home'));
 el('back-chambre').addEventListener('click', () => closeChambre());

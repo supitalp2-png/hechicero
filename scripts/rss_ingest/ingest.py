@@ -164,6 +164,17 @@ def ingest(podcast_id=None):
     all_meta = build_all_meta_from_disk(load_all_configs(), all_meta)
 
     update_data_json(all_meta)
+
+    # TICKET-158 — dater l'arrivée des épisodes pour le dossier « Nouveautés ».
+    # Jamais bloquant : un échec ici laisse le catalogue intact, il ne fait que
+    # retarder l'apparition des nouveautés jusqu'à la prochaine ingestion.
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        import nouveautes
+        log(f"Nouveautés : index mis à jour {nouveautes.indexer_depuis_disque()}")
+    except Exception as e:
+        log(f"WARNING: index des nouveautés non mis à jour : {e}")
+
     progress.finish()
     log("=== Synchronisation terminée ===")
 
