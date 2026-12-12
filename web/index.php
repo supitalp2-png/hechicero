@@ -671,26 +671,33 @@ if (isset($_GET['action'])) {
       }
 
     // ── Sauvegardes (TICKET-085)
+    // TICKET-160 (2026-12-12) : le ghost ne tourne plus sous Apache mais dans l'unité
+    // systemd transitoire `hechicero-ghost`. Une mise à jour de paquets qui redémarrait
+    // Apache tuait la copie (07:58, « Killing process … (gzip) ») ; et le journal, dans
+    // le /tmp privé d'Apache, disparaissait avec. L'état « en cours » vient donc de
+    // systemd, le journal et l'avancement de data/.
     if ($a === 'backup_status') {
+        $journal = PROJECT_ROOT . '/data/backup_validate.log';
         echo json_encode([
-            'state'   => read_json(BACKUP_STATE_JSON),
-            'running' => pid_alive(BACKUP_PID),
-            'log'     => file_exists(BACKUP_LOG) ? implode('', array_slice(file(BACKUP_LOG), -40)) : '',
+            'state'    => read_json(BACKUP_STATE_JSON),
+            'running'  => trim((string)shell_exec('timeout 5 systemctl is-active hechicero-ghost 2>/dev/null')) === 'active',
+            'progress' => read_json(PROJECT_ROOT . '/data/backup_progress.json'),
+            'log'      => is_readable($journal) ? implode('', array_slice(file($journal), -40)) : '',
         ]);
         exit;
     }
 
     if ($a === 'backup_validate') {
-        if (pid_alive(BACKUP_PID)) { echo json_encode(['ok'=>false,'msg'=>'Une sauvegarde est déjà en cours']); exit; }
         $label = trim($_POST['label'] ?? '');
         // Nécessite une règle sudoers dédiée (voir docs/85-SAUVEGARDE_RESTAURATION.md) :
         // www-data ALL=(root) NOPASSWD: /usr/bin/python3 .../backup_manager.py validate*
-        $cmd = 'sudo /usr/bin/python3 ' . escapeshellarg(BACKUP_SCRIPT)
-             . ' validate --label ' . escapeshellarg($label)
-             . ' > ' . escapeshellarg(BACKUP_LOG) . ' 2>&1 & echo $!';
-        $pid = trim((string)shell_exec($cmd));
-        if ($pid) file_put_contents(BACKUP_PID, $pid);
-        echo json_encode(['ok' => (bool)$pid, 'pid' => $pid]);
+        // `validate` rend la main en quelques secondes (il ne fait que lancer l'unité
+        // systemd) : on l'attend, pour afficher tout de suite un refus éventuel.
+        $cmd = 'timeout 60 sudo /usr/bin/python3 ' . escapeshellarg(BACKUP_SCRIPT)
+             . ' validate --label ' . escapeshellarg($label) . ' 2>&1';
+        exec($cmd, $sortie, $code);
+        echo json_encode(['ok' => $code === 0,
+                          'msg' => $code === 0 ? '' : trim(implode("\n", array_slice($sortie, -3)))]);
         exit;
     }
 
@@ -1061,7 +1068,7 @@ input:checked + .slider:before { transform:translateX(20px); }
   </div>
   <nav class="ha-nav">
     <a class="ha-btn" href="/" onclick="showView('home');return false;"><span class="ha-btn-icon">‹</span> Bureau</a>
-    <a class="ha-btn" href="/lecteur/" target="_blank"><span class="ha-btn-icon">📻</span> Lecteur</a>
+    <a class="ha-btn" href="/lecteur/distant.html" target="_blank"><span class="ha-btn-icon">📻</span> Lecteur</a>
   </nav>
 </div>
 
@@ -1099,7 +1106,7 @@ input:checked + .slider:before { transform:translateX(20px); }
     <span class="sb-ico" style="background:#1D9E75">🏠</span>
     <span class="sb-lbl">Domotique</span>
   </a>
-  <a class="sb-tile" href="/lecteur/" target="_blank">
+  <a class="sb-tile" href="/lecteur/distant.html" target="_blank">
     <span class="sb-ico" style="background:#BA7517">📻</span>
     <span class="sb-lbl">Lecteur</span>
   </a>

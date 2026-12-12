@@ -232,6 +232,79 @@ journée. Autonomie mesurée : **4 h 15** de la pleine charge à l'arrêt.
         parce qu'un programme réel a 10 à 15 dB de facteur de crête là où une sinusoïde
         en a 3 — un test à la sinusoïde surestime donc toujours le plafond utilisable.
 
+- [ ] TICKET-161 — IHM — Écran distant presque inutilisable, et mode distant (2026-12-12)
+      - **Besoin** (Thomas) : utiliser l'IHM depuis un PC ou un téléphone, en réseau
+        local ou par le VPN Free (jamais depuis Internet), pour la **montrer** et pour
+        **tester et piloter** la radio sans VNC. **Sans aucune régression sur la radio.**
+      - **Mesure** : la radio fait ~23 requêtes/s (`::1`, 1 372/min) ; le PC n'en faisait
+        aboutir que 9/s (532/min) ; le Pi répond en 1 à 4 ms. Cause : deux suivis à
+        100 ms (`syncAudioMode`, `syncPlaybackState`) partent sans attendre la réponse
+        précédente ; à distance l'aller-retour (~0,6 s) remplit la file du navigateur
+        (6 connexions par serveur) et chaque appui attend derrière. En plus : 1,3 Mo de
+        catalogue rechargé sans cache à chaque entrée dans les podcasts.
+      - **Mode distant** (validé par Thomas sur maquette), actif seulement hors de la
+        radio (`location.hostname` ≠ localhost ; `?distant=1/0` force) :
+        - la page bascule dans `web/lecteur/distant.html` : barre d'outils + cadre
+          (iframe) qui contient le lecteur — vw/vh, position:fixed et canvas des skins
+          s'y calculent sur le cadre, sans toucher au code de rendu ;
+        - affichage **Remplir** (tester la navigation) ou **Proportions Hechicero**
+          (1024 × 600 mis à l'échelle, pour l'esthétique), retenu par appareil ;
+          changer d'affichage recharge le lecteur (retour à l'accueil) ;
+        - boutons **Antenne** (écran Chambre), **Favoris**, **Technique** dans la barre ;
+          les écrans ouverts par les boutons physiques ne sont pas suivis ;
+        - suivi séquentiel à 1 s (favoris toutes les 3 s), catalogue en cache
+          (rafraîchi par `pollCatalogVersion`), **skins affichés**, ni veille, ni son de
+          démarrage, **ni battement de cœur** (la surveillance des gels ne doit voir
+          que la radio), badge « DISTANT » ;
+        - statistiques d'écoute et contrôle parental **inchangés** (décision de Thomas) :
+          une écoute lancée à distance compte, une plage bloquée bloque aussi à distance.
+      - Retours de Thomas (2026-12-12, en test) :
+        - boutons « Lecteur » de l'admin → directement `distant.html` ; ouverte sur la
+          radio (`localhost`), `distant.html` renvoie au lecteur normal ;
+        - menu **Skin** dans la barre : par défaut rien n'est forcé et le libellé dit le
+          skin de la radio (`skinDeLaRadio()`) ; Aucun / Noël / Anniversaire recharge le
+          cadre avec `?noel`/`?anniv` — cet écran seulement ;
+        - **mini-lecteur absent** quand la page est ouverte pendant une lecture : le
+          lecteur n'apprenait l'épisode en cours que par `refreshStatus()`, lancé par sa
+          propre lecture. Le suivi distant appelle `syncNowPlaying()` +
+          `updateMiniPlayer()` toutes les 3 s, et met à jour progression et volume
+          (`suiviLectureDistant`, sans l'enchaînement d'épisode, qui reste à la radio) ;
+        - **téléphone** : la barre passe sur deux lignes sous 760 px.
+      - ⚠️ Dans l'écran technique ouvert à distance, « Quitter le kiosque » ferme le
+        Chromium **de la radio**.
+      - **Garde** : le risque est que la radio se croie distante ; elle cesserait alors
+        de battre, et le contrôle de fraîcheur du battement (smoke §5) échouerait. Smoke
+        §3 vérifie que `distant.html` est servi.
+      - ⏳ Pas encore vu rendu : à valider depuis le PC (réseau local) et le téléphone
+        (VPN), dans les deux affichages ; et sur la radio, que rien n'a changé.
+
+- [ ] TICKET-160 — sauvegarde — Le ghost échouait sans le dire (2026-12-12)
+      - **Symptôme** : impossible de faire une sauvegarde durcie depuis l'admin. Dernière
+        réussie le 2026-08-17, **aucune erreur inscrite** depuis.
+      - **Preuves** : sur le NAS, `hechicero_durcie_STAGING.img.gz.part` de 49,8 Go
+        arrêté à 08:00 ; au journal, `07:54 packagekit`, `07:58 Stopping apache2`,
+        `Killing process 111466 (gzip) with signal SIGKILL`. **Une mise à jour de paquets a
+        redémarré Apache, et systemd a tué la copie, qui faisait partie d'Apache.** Le
+        redémarrage du Pi par Thomas à 08:01 n'y était pour rien.
+      - **Trois pièges cumulés** : (1) le ghost, lancé par sudo depuis PHP, appartenait au
+        groupe de contrôle d'`apache2.service` ; (2) son journal était dans le `/tmp`
+        **privé** d'Apache (PrivateTmp) — invisible en SSH, effacé au redémarrage ; (3) une
+        limite fixe de 2 h levait une exception **non rattrapée** : rien dans l'état, NAS
+        laissé monté. Et la carte a grossi : 35 Go en 1 h 41 en août, plus de 50 Go
+        aujourd'hui (espace libre non compressible).
+      - **Correctif** : `validate` relance le travail dans l'unité systemd transitoire
+        `hechicero-ghost` et rend la main ; journal et avancement dans `data/` ;
+        détection de **blocage** (rien d'écrit 10 min) au lieu d'une durée fixe ; toute
+        erreur, même imprévue, inscrite dans l'état ; NAS toujours démonté ; dd et gzip
+        tués ensemble. Admin : état « en cours » lu dans systemd, Go écrits affichés.
+      - **Garde** : `scripts/test_backup.py` (12 tests de décision en mémoire — copie
+        normale, bloquée, NAS absent, erreur imprévue), appelé par le smoke test §5, qui
+        avertit aussi si la dernière durcie est en échec. Le test échoue sur l'ancien script.
+      - ⏳ À valider : une vraie sauvegarde complète depuis l'admin. Supprimer le `.part`
+        de 49,8 Go resté sur le NAS.
+      - 🔭 Piste non retenue pour l'instant : réduire l'image (TRIM avant la copie, ou un
+        outil qui ne copie que l'espace occupé). À reconsidérer si la durée devient gênante.
+
 - [ ] TICKET-159 — écran — Une extinction échouée était comptée comme une extinction (2026-12-06)
       - **Symptôme** : smoke test en échec, « écran allumé mais 'on' n'a laissé aucune
         trace de no-op ». Le script avait répondu « rétroéclairage rétabli (wlopm) » à un

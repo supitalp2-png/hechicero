@@ -154,6 +154,31 @@ home  (drapeaux FR / 🇨🇴)
   voile de veille compris) — voir « Skins saisonniers » ci-dessous. `pointer-events: none`
   obligatoire : ils couvrent tout l'écran.
 
+### L'écran distant (TICKET-161)
+
+Ouvrir `http://<ip-du-pi>/lecteur/` depuis un PC ou un téléphone (réseau local, ou VPN
+de la box ; jamais depuis Internet) affiche le **mode distant** : une barre jaune
+« DISTANT » au-dessus du lecteur, dans `distant.html`.
+
+| Élément | Rôle |
+|---|---|
+| 📡 Antenne · ♥ Favoris · 🔧 Technique | les écrans que la radio ouvre par ses boutons physiques |
+| **Remplir** | le lecteur occupe toute la fenêtre — pour tester la navigation |
+| **Proportions Hechicero** | le lecteur en 1024 × 600, comme la dalle, mis à l'échelle — pour l'esthétique |
+| Menu **Skin** | par défaut affiche le skin de la radio ; Aucun / Noël / Anniversaire le force sur cet écran seulement |
+
+Les boutons « Lecteur » de l'admin ouvrent directement `distant.html` ; ouverte sur la
+radio elle-même, cette page renvoie au lecteur normal. Sur téléphone, la barre passe
+sur deux lignes. Le mini-lecteur suit ce qui joue sur la radio (resynchro toutes les 3 s),
+même si la page a été ouverte en cours de lecture.
+
+Les commandes (lecture, volume, sortie) **agissent sur la radio**. Différences avec la
+radio : suivi une fois par seconde (au lieu de deux suivis à 100 ms qui saturaient le
+réseau), catalogue gardé en mémoire, ni veille, ni son de démarrage, ni battement de
+cœur ; les skins restent. Statistiques et contrôle parental s'appliquent comme sur la
+radio. **Sur la radio (`localhost`), rien ne change** : tout écart est conditionné à
+`MODE_DISTANT`.
+
 ### Le dossier Nouveautés / Novedades (TICKET-158)
 
 Demandé par le petit, sur le modèle des « derniers ajouts » de Merlin. Une tuile à côté de

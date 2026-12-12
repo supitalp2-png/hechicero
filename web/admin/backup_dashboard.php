@@ -66,7 +66,7 @@ $currentPage = basename($_SERVER['PHP_SELF'] ?? 'backup_dashboard.php');
       </div>
       <nav class="ha-nav">
         <a class="ha-btn" href="/"><span class="ha-btn-icon">‹</span> Bureau</a>
-        <a class="ha-btn" href="/lecteur/" target="_blank"><span class="ha-btn-icon">📻</span> Lecteur</a>
+        <a class="ha-btn" href="/lecteur/distant.html" target="_blank"><span class="ha-btn-icon">📻</span> Lecteur</a>
       </nav>
     </div>
 
@@ -102,7 +102,9 @@ $currentPage = basename($_SERVER['PHP_SELF'] ?? 'backup_dashboard.php');
       <p class="muted" style="font-size:13px;margin-bottom:12px">
         À faire après avoir testé et validé un état stable du projet — pas de rythme
         automatique, uniquement pour les évolutions majeures. Lance un ghost complet
-        immédiat (~1h+) et remplace la version durcie précédente une fois terminé avec succès.
+        immédiat (2 à 4 h aujourd'hui, la carte ayant grossi) et remplace la version durcie
+        précédente une fois terminé avec succès. La copie tourne hors d'Apache : fermer cette
+        page, une mise à jour de paquets ou un redémarrage d'Apache ne l'interrompent plus.
       </p>
       <div class="validate-row">
         <input type="text" id="durcie-label" placeholder="Description (ex: widget fatigue auditive + fix audio boot)" maxlength="200">
@@ -122,9 +124,14 @@ $currentPage = basename($_SERVER['PHP_SELF'] ?? 'backup_dashboard.php');
       try {
         const r = await fetch('/index.php?action=backup_status', { cache: 'no-store' });
         const d = await r.json();
-        if (d.log) {
+        // Avancement réel de la copie (TICKET-160) : Go écrits sur le NAS et durée.
+        const p = d.progress || {};
+        const avance = d.running && p.octets !== undefined
+          ? `⏳ ${(p.octets / 1024 ** 3).toFixed(1)} Go écrits sur le NAS · ${p.minutes ?? 0} min\n\n`
+          : '';
+        if (d.log || avance) {
           log.style.display = 'block';
-          log.textContent = d.log;
+          log.textContent = avance + (d.log || '');
           log.scrollTop = log.scrollHeight;
         }
         if (!d.running) {
@@ -152,8 +159,8 @@ $currentPage = basename($_SERVER['PHP_SELF'] ?? 'backup_dashboard.php');
           btn.textContent = 'Valider une nouvelle version durcie';
           return;
         }
-        poller = setInterval(pollStatus, 3000);
-        pollStatus();
+        // L'unité systemd met une seconde à apparaître : ne pas conclure trop tôt.
+        setTimeout(() => { poller = setInterval(pollStatus, 3000); pollStatus(); }, 2000);
       } catch (e) {
         log.textContent = 'Erreur : ' + e.message;
         btn.disabled = false;

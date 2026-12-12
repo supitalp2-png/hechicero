@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hechicero — écran distant</title>
+<!--
+  TICKET-161 (2026-12-12) — coquille du mode distant.
+  index.html, ouvert ailleurs que sur la radio, se redirige ici. Cette page n'est
+  qu'une barre d'outils et un cadre (iframe) qui contient le vrai lecteur, lancé en
+  MODE_DISTANT. L'iframe a sa propre fenêtre : les unités vw/vh, les éléments
+  position:fixed et les canvas des skins s'y calculent sur la taille du cadre, sans
+  rien changer au code du lecteur.
+  Deux affichages, retenus par appareil :
+    · Remplir — le lecteur occupe toute la fenêtre : pour tester la navigation ;
+    · Proportions Hechicero — le lecteur est dessiné en 1024 × 600, comme la dalle,
+      puis agrandi ou réduit pour tenir : pour juger l'esthétique et l'ergonomie.
+  La radio elle-même n'ouvre jamais cette page.
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #000;
+               font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  #barre {
+    position: fixed; top: 0; left: 0; right: 0; height: 44px; z-index: 2;
+    display: flex; align-items: center; gap: 8px; padding: 0 10px;
+    background: #20242c; border-bottom: 2px solid #f5c242; color: #e6eef6;
+  }
+  .tag { background: #f5c242; color: #1a1206; font-weight: 800; font-size: 12px;
+         letter-spacing: .06em; padding: 4px 10px; border-radius: 12px; }
+  #barre button {
+    background: #2e3440; color: #e6eef6; border: 1px solid #4a5263; border-radius: 8px;
+    padding: 6px 11px; font-size: 13px; cursor: pointer; white-space: nowrap;
+  }
+  #barre button:hover { border-color: #f5c242; }
+  .sep { flex: 1; }
+  .seg { display: flex; border: 1px solid #4a5263; border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0 !important; border-radius: 0 !important; }
+  .seg button.on { background: #f5c242 !important; color: #1a1206 !important; font-weight: 700; }
+  #echelle { font-size: 11px; color: #9aa6b8; min-width: 120px; text-align: right; }
+  #skin { background: #2e3440; color: #e6eef6; border: 1px solid #4a5263; border-radius: 8px;
+          padding: 6px 8px; font-size: 13px; cursor: pointer; max-width: 210px; }
+  #skin.force { border-color: #f5c242; }
+  #zone { position: fixed; top: 44px; left: 0; right: 0; bottom: 0; overflow: hidden; }
+  #lecteur { border: 0; display: block; background: #0d1117; }
+  body.remplir #lecteur { width: 100%; height: 100%; }
+  body.proportions #lecteur {
+    position: absolute; width: 1024px; height: 600px; transform-origin: 0 0;
+    box-shadow: 0 0 0 8px #111, 0 0 0 9px #444;
+  }
+  /* Téléphone : la barre passe sur deux lignes (boutons, puis skin + affichage) ;
+     #zone suit sa hauteur réelle, calculée par placer(). */
+  @media (max-width: 760px) {
+    .lib, #echelle, .sep { display: none; }
+    #barre { height: auto; flex-wrap: wrap; padding: 6px 8px; row-gap: 6px; }
+    #skin { flex: 1 1 100%; max-width: none; order: 10; }
+    .seg { order: 11; flex: 1 1 100%; }
+    .seg button { flex: 1; }
+  }
+  @media (max-width: 760px) and (min-width: 480px) {
+    #skin { flex: 1 1 0; } .seg { flex: 0 0 auto; }
+  }
+</style>
+</head>
+<body class="remplir">
+<div id="barre">
+  <span class="tag">DISTANT</span>
+  <button id="b-antenne" title="Comme le bouton antenne (GPIO23) : ouvre ou ferme l'écran Chambre">📡<span class="lib"> Antenne</span></button>
+  <button id="b-favoris" title="Comme le maintien du cœur (GPIO16) : écran des favoris">♥<span class="lib"> Favoris</span></button>
+  <button id="b-technique" title="L'écran technique caché (combinaison casque + antenne)">🔧<span class="lib"> Technique</span></button>
+  <span class="sep"></span>
+  <select id="skin" title="Skin de cet écran seulement — la radio garde le sien">
+    <option value="">Skin de la radio…</option>
+    <option value="aucun">Aucun skin</option>
+    <option value="noel">Noël</option>
+    <option value="anniv">Anniversaire</option>
+  </select>
+  <div class="seg">
+    <button id="b-remplir">Remplir</button>
+    <button id="b-proportions">Proportions<span class="lib"> Hechicero</span></button>
+  </div>
+  <span id="echelle"></span>
+</div>
+<div id="zone"><iframe id="lecteur" title="Lecteur Hechicero"></iframe></div>
+
+<script>
+const cadre = document.getElementById('lecteur');
+const zone = document.getElementById('zone');
+const CLE = 'hechicero_affichage_distant';
+const lire = () => { try { return localStorage.getItem(CLE) || 'remplir'; } catch (_) { return 'remplir'; } };
+const ecrire = m => { try { localStorage.setItem(CLE, m); } catch (_) {} };
+
+// Sur la radio elle-même, jamais de mode distant : retour au lecteur normal. (Un lien
+// « Lecteur » de l'admin, ouvert par erreur sur la radio, ne doit pas lui faire perdre
+// sa veille ni son battement de cœur.)
+if (['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname)
+    && new URLSearchParams(location.search).get('distant') !== '1') {
+  location.replace('./');
+}
+
+// Le lecteur, en mode distant forcé (au cas où l'adresse serait celle de la radio).
+const params = new URLSearchParams(location.search);
+params.set('distant', '1');
+cadre.src = './?' + params.toString();
+
+// ── Menu « Skin » — cet écran seulement (2026-12-12) ────────────────────────
+// Par défaut rien n'est forcé et le libellé dit le skin qu'affiche la radio
+// (skinDeLaRadio() du lecteur : calendrier + interrupteur). Un choix recharge le
+// lecteur avec ?noel / ?anniv, qui passent outre l'interrupteur — utile pour
+// montrer le skin d'anniversaire en décembre. La radio n'est jamais touchée.
+const NOMS_SKIN = { aucun: 'aucun', noel: 'Noël', anniv: 'Anniversaire' };
+const menuSkin = document.getElementById('skin');
+function forcageSkin(v) {
+  params.delete('noel'); params.delete('anniv');
+  if (v === 'aucun') { params.set('noel', '0'); params.set('anniv', '0'); }
+  if (v === 'noel')  { params.set('noel', '1'); params.set('anniv', '0'); }
+  if (v === 'anniv') { params.set('noel', '0'); params.set('anniv', '1'); }
+}
+menuSkin.onchange = () => {
+  forcageSkin(menuSkin.value);
+  menuSkin.classList.toggle('force', menuSkin.value !== '');
+  cadre.src = './?' + params.toString();
+};
+setInterval(() => {
+  let s = null;
+  try { s = cadre.contentWindow?.skinDeLaRadio?.(); } catch (_) {}
+  if (s) menuSkin.options[0].textContent = `Skin de la radio : ${NOMS_SKIN[s] || s}`;
+}, 2000);
+
+function placer() {
+  const mode = document.body.className;
+  document.getElementById('b-remplir').classList.toggle('on', mode === 'remplir');
+  document.getElementById('b-proportions').classList.toggle('on', mode === 'proportions');
+  const info = document.getElementById('echelle');
+  zone.style.top = document.getElementById('barre').offsetHeight + 'px';
+  if (mode === 'proportions') {
+    const k = Math.min((zone.clientWidth - 24) / 1024, (zone.clientHeight - 24) / 600);
+    cadre.style.transform = `scale(${k})`;
+    cadre.style.left = Math.round((zone.clientWidth - 1024 * k) / 2) + 'px';
+    cadre.style.top = Math.round((zone.clientHeight - 600 * k) / 2) + 'px';
+    info.textContent = `1024 × 600 · ${Math.round(k * 100)} %`;
+  } else {
+    cadre.style.transform = cadre.style.left = cadre.style.top = '';
+    info.textContent = 'fenêtre entière';
+  }
+}
+
+// Changer d'affichage recharge le lecteur : ses décors (canvas) sont dimensionnés au
+// démarrage, comme sur la radio qui ne change jamais de taille. On revient donc à
+// l'accueil — la lecture, elle, continue sur la radio.
+function choisir(mode) {
+  if (mode === document.body.className) return;
+  ecrire(mode);
+  document.body.className = mode;
+  placer();
+  cadre.contentWindow?.location.reload();
+}
+document.getElementById('b-remplir').onclick = () => choisir('remplir');
+document.getElementById('b-proportions').onclick = () => choisir('proportions');
+addEventListener('resize', placer);
+
+// Les boutons physiques, à l'écran. Ils appellent les fonctions du lecteur ; si le
+// cadre affiche autre chose (l'écran technique), on revient d'abord au lecteur.
+function dansLeLecteur(action) {
+  const w = cadre.contentWindow;
+  if (w && typeof w[action] === 'function') { w[action](); return; }
+  cadre.addEventListener('load', function une() {
+    cadre.removeEventListener('load', une);
+    setTimeout(() => cadre.contentWindow?.[action]?.(), 800);
+  });
+  cadre.src = './?' + params.toString();
+}
+document.getElementById('b-antenne').onclick = () => dansLeLecteur('toggleChambre');
+document.getElementById('b-favoris').onclick = () => dansLeLecteur('openFavoris');
+document.getElementById('b-technique').onclick = () => { cadre.src = '/admin/technique.php'; };
+
+document.body.className = lire();
+placer();
+</script>
+</body>
+</html>

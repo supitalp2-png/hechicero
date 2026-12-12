@@ -137,7 +137,7 @@ $currentPage = basename($_SERVER['PHP_SELF'] ?? 'favoris.php');
       </div>
       <nav class="ha-nav">
         <a class="ha-btn" href="/"><span class="ha-btn-icon">‹</span> Bureau</a>
-        <a class="ha-btn" href="/lecteur/" target="_blank"><span class="ha-btn-icon">📻</span> Lecteur</a>
+        <a class="ha-btn" href="/lecteur/distant.html" target="_blank"><span class="ha-btn-icon">📻</span> Lecteur</a>
       </nav>
     </div>
 
