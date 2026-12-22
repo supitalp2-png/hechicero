@@ -191,6 +191,10 @@ d'épisodes en attente, et un message gentil remplace la liste quand il n'y a ri
 - **Date retenue : l'arrivée sur Hechicero**, tenue dans `data/arrivees.json` par
   `scripts/nouveautes.py` en fin d'ingestion (voir `40-BACKEND_RSS.md`).
 - **Sortie de la liste** : épisode écouté à 80 % (somme des `listened_s` de `tracking.db`).
+- **Écoute enchaînée** (TICKET-162) : un épisode lancé depuis la liste est suivi du
+  suivant **de la liste**, figée au moment du clic ; arrêt après le dernier. Suivant /
+  précédent, à l'écran comme sur les boutons physiques, naviguent dans la même liste
+  (`nav_context.json`, mode `nouveautes`) ; « ‹ » ramène à Nouveautés.
 - **20 affichés au plus**, dans l'ordre choisi ; c'est une limite d'affichage, le tampon
   garde tout et les suivants remontent à mesure.
 - Toutes les règles sont dans `nouveautes.py` (52 tests de décision) ; `radio.php`

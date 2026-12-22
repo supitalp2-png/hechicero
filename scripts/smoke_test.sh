@@ -412,6 +412,28 @@ else
 fi
 
 IDX="$ROOT/web/lecteur/index.html"
+
+# ── TICKET-162 — l'enchaînement en fin d'épisode suit la liste des Nouveautés ─
+# Bug surveillé : la fin d'épisode prenait toujours le suivant DANS LE PODCAST,
+# même lancé depuis une liste. La règle est isolée dans suiteEnFinEpisode() et
+# exécutée par test_enchainement.js (10 cas ; l'ancien comportement en fait
+# tomber 4). Le test vérifie aussi que refreshStatus() l'appelle bien.
+if command -v node >/dev/null 2>&1; then
+    if timeout 20 node "$ROOT/scripts/test_enchainement.js" >/tmp/enchainement.log 2>&1; then
+        pass "enchaînement en fin d'épisode : $(tail -1 /tmp/enchainement.log) (TICKET-162)"
+    else
+        fail "enchaînement en fin d'épisode : règle cassée (TICKET-162)"
+        grep -E "^KO" /tmp/enchainement.log | head -5 | sed 's/^/     /'
+    fi
+else
+    warn "node absent — règle d'enchaînement non testée : sudo apt install nodejs (TICKET-162)"
+fi
+if grep -q "suiteEnFinEpisode(navListe, favNavQueue, favNavIdx, currentIdx" "$IDX"; then
+    pass "refreshStatus() décide la fin d'épisode par suiteEnFinEpisode() (TICKET-162)"
+else
+    fail "refreshStatus() n'appelle plus suiteEnFinEpisode() — la fin d'épisode ignore la liste (TICKET-162)"
+fi
+
 for sym in "pollCatalogVersion" "refreshCatalogInPlace" "findEpisodeByAudio"; do
     if grep -q "$sym" "$IDX"; then
         pass "$sym présent"

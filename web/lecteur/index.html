@@ -1370,6 +1370,30 @@ let lastUiRequestTs = null;
 // physiques GPIO gardent leur comportement actuel (scope podcast uniquement).
 let favNavQueue = null;
 let favNavIdx = -1;
+// TICKET-162 (2026-12-22) — la même file sert aux Nouveautés. navListe dit
+// laquelle est active ('favoris' | 'nouveautes') : le serveur les traite à
+// l'identique, l'IHM s'en sert pour le bouton retour et pour l'enchaînement.
+let navListe = null;
+
+// ── DÉBUT suiteEnFinEpisode (extraite et testée par scripts/test_enchainement.js)
+// Que jouer quand un épisode se termine ? Dans une liste qui enchaîne : l'élément
+// suivant de la file figée, et rien après le dernier. Sinon (lecture depuis un
+// podcast, ou liste qui n'enchaîne pas) : l'épisode suivant du podcast.
+// Favoris aussi (décision de papa, 2026-12-22). Une webradio de la liste est
+// SAUTÉE : elle ne se termine jamais, la lecture ne s'arrêterait plus d'elle-même.
+// (Suivant/précédent, eux, la jouent : c'est un choix explicite de l'enfant.)
+const LISTES_QUI_ENCHAINENT = ['nouveautes', 'favoris'];
+function suiteEnFinEpisode(liste, file, idxFile, idxPodcast, nbPodcast) {
+  if (Array.isArray(file) && file.length && LISTES_QUI_ENCHAINENT.includes(liste)) {
+    if (idxFile < 0) return { arret: true };
+    for (let i = idxFile + 1; i < file.length; i++) {
+      if (file[i] && file[i].type !== 'radio') return { file: i };
+    }
+    return { arret: true };
+  }
+  return (idxPodcast >= 0 && idxPodcast < nbPodcast - 1) ? { podcast: idxPodcast + 1 } : { arret: true };
+}
+// ── FIN suiteEnFinEpisode
 
 // Écran Chambre (TICKET-112) — mémorise l'écran d'où on est venu pour y
 // revenir à la fermeture (le déclencheur GPIO23 peut être pressé depuis
@@ -1659,6 +1683,7 @@ function renderFavoris() {
         <div class="ep-duree">${f.podcast_titre}</div>
       </div>`;
     row.addEventListener('click', () => {
+      navListe = 'favoris';
       favNavQueue = LAST_FAVORIS_LIST.slice();
       favNavIdx = favNavQueue.findIndex(x => x.key === f.key);
       playFavItem(f);
@@ -1751,7 +1776,7 @@ function renderNouveautes(lang) {
         <div class="ep-titre">${escHtml(it.titre)}</div>
         <div class="ep-duree">${escHtml(it.podcast_titre)}</div>
       </div>`;
-    row.addEventListener('click', () => playNouveaute(it));
+    row.addEventListener('click', () => playNouveaute(it, d.items));
     list.appendChild(row);
   });
 }
@@ -1768,20 +1793,27 @@ function openNouveautes() {
   show('nouveautes');   // show() déclenche refreshNouvList()
 }
 
-// Lecture dans le contexte NORMAL du podcast : « suivant » enchaîne sur
-// l'épisode suivant de la série, comme depuis sa liste d'épisodes.
-async function playNouveaute(it) {
-  const podcast = DATA?.podcasts?.find(p => p.id === it.podcast_id);
-  if (!podcast) return;
-  const idx = getDisplayItems(podcast).findIndex(ch => ch.id === it.episode_id);
-  if (idx < 0) return;
-  favNavQueue = null;
-  favNavIdx = -1;
-  updateFavNavButtons();
-  syncNavContextToServer();
-  playerOrigin = 'nouveautes';
-  currentPodcast = podcast;
-  await playTrack(idx);
+// TICKET-162 : la lecture suit la LISTE des nouveautés, figée au moment du clic
+// (un épisode écouté à 80 % en sort, mais la file ne bouge pas : rien n'est
+// sauté, et « précédent » retrouve l'épisode d'avant). Fin de liste = arrêt.
+// Même mécanisme que les favoris : file côté serveur, pour que les boutons
+// physiques suivant/précédent naviguent dans la même liste que l'écran.
+function nouvVersFile(it) {
+  return { key: episodeFavKey(it.podcast_id, it.episode_id), type: 'episode',
+           podcast_id: it.podcast_id, episode_id: it.episode_id };
+}
+async function playNouveaute(it, items) {
+  const file = (items || [it]).map(nouvVersFile);
+  navListe = 'nouveautes';
+  favNavQueue = file;
+  favNavIdx = file.findIndex(x => x.key === episodeFavKey(it.podcast_id, it.episode_id));
+  playFavItem(file[favNavIdx]);
+}
+
+// « clé episode:podcast/épisode » → élément de file (sens serveur → IHM).
+function cleVersFile(k) {
+  const m = /^episode:([^/]+)\/(.+)$/.exec(k || '');
+  return m ? { key: k, type: 'episode', podcast_id: m[1], episode_id: m[2] } : null;
 }
 
 // Libellé du bouton « ‹ » du lecteur : le nom de l'écran où il ramène.
@@ -2095,7 +2127,8 @@ function updateFavNavButtons() {
 // être appelé aussi bien au clic initial sur l'écran favoris qu'au
 // suivant/précédent pendant la navigation dans cette liste.
 function playFavItem(f) {
-  playerOrigin = null;   // TICKET-158 : « ‹ » ne ramène plus vers Nouveautés
+  // « ‹ » ramène à la liste d'où l'on écoute (TICKET-158/162).
+  playerOrigin = navListe === 'nouveautes' ? 'nouveautes' : null;
   updateFavNavButtons();
   syncNavContextToServer(); // pour que le bouton physique reprenne au bon endroit ensuite
   if (f.type === 'radio') {
@@ -2126,7 +2159,7 @@ async function syncNavContextToServer() {
     }
     const params = new URLSearchParams();
     params.set('action', 'set_nav_context');
-    params.set('mode', 'favoris');
+    params.set('mode', navListe === 'nouveautes' ? 'nouveautes' : 'favoris');
     params.set('active', favNavQueue[favNavIdx].key);
     favNavQueue.forEach(f => params.append('keys[]', f.key));
     await fetch('/lecteur/radio.php?' + params.toString(), { cache: 'no-store' });
@@ -2144,12 +2177,25 @@ function syncFavNavFromServer(d) {
   if (d.nav_mode === 'favoris' && Array.isArray(d.nav_keys) && d.nav_keys.length) {
     const queue = d.nav_keys.map(k => LAST_FAVORIS_LIST.find(f => f.key === k)).filter(Boolean);
     if (queue.length === d.nav_keys.length) {
+      navListe = 'favoris';
       favNavQueue = queue;
       favNavIdx = queue.findIndex(f => f.key === d.nav_active);
+      if (playerOrigin === 'nouveautes') playerOrigin = null;
+    }
+  } else if (d.nav_mode === 'nouveautes' && Array.isArray(d.nav_keys) && d.nav_keys.length) {
+    // TICKET-162 : la file des nouveautés se reconstruit depuis les clés seules
+    // (une page rechargée, l'écran distant, ou un bouton physique qui a avancé).
+    const queue = d.nav_keys.map(cleVersFile).filter(Boolean);
+    if (queue.length === d.nav_keys.length) {
+      navListe = 'nouveautes';
+      favNavQueue = queue;
+      favNavIdx = queue.findIndex(f => f.key === d.nav_active);
+      playerOrigin = 'nouveautes';
     }
   } else if (d.nav_mode === 'normal' && favNavQueue) {
     favNavQueue = null;
     favNavIdx = -1;
+    navListe = null;
   }
   updateFavNavButtons();
 }
@@ -2345,10 +2391,13 @@ async function refreshStatus() {
     // Auto-next : épisode terminé (play → stop, pas pause)
     if (lastMpdState === 'play' && state === 'stop' && currentPodcast && currentIdx >= 0) {
       const items = getDisplayItems(currentPodcast);
-      if (currentIdx < items.length - 1) {
+      // TICKET-162 : dans une liste qui enchaîne (Nouveautés), on suit la liste.
+      const suite = suiteEnFinEpisode(navListe, favNavQueue, favNavIdx, currentIdx, items.length);
+      if (!suite.arret) {
         if (!isNowAllowed()) { show('home'); return; }
         lastMpdState = state;
-        playTrack(currentIdx + 1);
+        if (suite.file != null) { favNavIdx = suite.file; playFavItem(favNavQueue[favNavIdx]); }
+        else playTrack(suite.podcast);
         return;
       }
     }

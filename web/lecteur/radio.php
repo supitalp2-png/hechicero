@@ -331,9 +331,14 @@ function find_current_radio(string $url, array $data): ?array {
 }
 
 // --- Contexte de navigation (TICKET-046, extension du 2026-07-19) ---
+// Deux listes figées possibles (TICKET-162, 2026-12-22) : « favoris » et
+// « nouveautes ». Le serveur les traite à l'identique (des clés episode:/radio:) ;
+// le nom ne sert qu'à l'IHM, pour savoir où ramène le bouton retour.
+const NAV_MODES_LISTE = ['favoris', 'nouveautes'];
+
 function read_nav_context(): array {
     $d = read_json_radio(NAV_CONTEXT_PATH);
-    if (!is_array($d) || ($d['mode'] ?? 'normal') !== 'favoris' || empty($d['keys']) || empty($d['active_key'])) {
+    if (!is_array($d) || !in_array($d['mode'] ?? 'normal', NAV_MODES_LISTE, true) || empty($d['keys']) || empty($d['active_key'])) {
         return ['mode' => 'normal'];
     }
     return $d;
@@ -801,7 +806,7 @@ if (isset($_GET['action'])) {
         // next_episode / prev_episode à partir d'ici.
         $delta = $action === 'next_episode' ? 1 : -1;
 
-        if ($navMode === 'favoris') {
+        if (in_array($navMode, NAV_MODES_LISTE, true)) {
             $keys = $navCtx['keys'];
             $pos  = array_search($navCtx['active_key'], $keys, true);
             if ($pos === false) {
@@ -810,13 +815,13 @@ if (isset($_GET['action'])) {
             }
             $targetPos = $pos + $delta;
             if ($targetPos < 0 || $targetPos >= count($keys)) {
-                echo json_encode(['ok' => false, 'reason' => 'out_of_bounds', 'nav_mode' => 'favoris']);
+                echo json_encode(['ok' => false, 'reason' => 'out_of_bounds', 'nav_mode' => $navMode]);
                 exit;
             }
             $targetKey = $keys[$targetPos];
             $target = resolve_favori_key($targetKey, $data);
             if ($target === null) {
-                echo json_encode(['ok' => false, 'reason' => 'broken_favori', 'nav_mode' => 'favoris']);
+                echo json_encode(['ok' => false, 'reason' => 'broken_favori', 'nav_mode' => $navMode]);
                 exit;
             }
 
@@ -830,7 +835,7 @@ if (isset($_GET['action'])) {
             $navCtx['active_key'] = $targetKey;
             write_nav_context($navCtx);
 
-            echo json_encode(array_merge(['ok' => true, 'nav_mode' => 'favoris', 'idx' => $targetPos], $target));
+            echo json_encode(array_merge(['ok' => true, 'nav_mode' => $navMode, 'idx' => $targetPos], $target));
             exit;
         }
 
@@ -872,7 +877,7 @@ if (isset($_GET['action'])) {
     // et remis à "normal" dès qu'on relance depuis un écran classique.
     if ($action === 'set_nav_context') {
         header('Content-Type: application/json; charset=utf-8');
-        $mode = ($_GET['mode'] ?? 'normal') === 'favoris' ? 'favoris' : 'normal';
+        $mode = in_array($_GET['mode'] ?? 'normal', NAV_MODES_LISTE, true) ? $_GET['mode'] : 'normal';
 
         if ($mode === 'normal') {
             write_nav_context(['mode' => 'normal']);
@@ -889,8 +894,8 @@ if (isset($_GET['action'])) {
             exit;
         }
 
-        write_nav_context(['mode' => 'favoris', 'keys' => $keys, 'active_key' => $active]);
-        echo json_encode(['ok' => true, 'mode' => 'favoris']);
+        write_nav_context(['mode' => $mode, 'keys' => $keys, 'active_key' => $active]);
+        echo json_encode(['ok' => true, 'mode' => $mode]);
         exit;
     }
 

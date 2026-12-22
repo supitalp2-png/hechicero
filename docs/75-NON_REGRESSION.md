@@ -914,6 +914,15 @@ les en-têtes réellement renvoyés (`warn` si absent).
 **Dépannage** : si le cache reprend malgré tout,
 `pkill chromium; rm -rf ~/.cache/chromium; ./restart-kiosk.sh`.
 
+⚠️ **Le lecteur a deux comportements depuis TICKET-161** : sur la radio (`localhost`) et
+à distance (`MODE_DISTANT`, dans `distant.html`). Tout ce qui ne vaut que pour la radio —
+suivis à 100 ms, veille, son de démarrage, battement de cœur, écrans ouverts par les
+boutons physiques — doit rester conditionné à `!MODE_DISTANT`, et inversement. Une
+cadence de suivi, en particulier, se juge **sur le réseau**, pas en local : 20 requêtes/s
+sans attendre la réponse sont invisibles sur la radio et paralysent un écran distant.
+Le pire scénario est que la radio se croie distante : le contrôle de fraîcheur du
+battement (smoke §5) l'attraperait.
+
 ---
 
 ### 🔴 Z14 — Dalle tactile : prouver la présence avant de chercher une cause
@@ -990,6 +999,11 @@ trois sources — `data.json` (le catalogue), `data/arrivees.json` (date d'arriv
   passer chaque podcast pour « arrivé d'un bloc » : seuls ses 3 plus récents
   redeviendraient des nouveautés. Acceptable, mais à savoir.
 - **Format de `data.json` inchangé**, volontairement (Z5, Z9). Ne pas y ajouter les dates.
+- **L'enchaînement en fin d'épisode est fait par la page, pas par MPD** (une seule piste
+  en file). Lancé depuis une liste (Nouveautés, TICKET-162), il doit suivre la liste
+  **figée au clic** — pas la liste du moment, d'où sortent les épisodes écoutés à 80 %,
+  ce qui ferait sauter un épisode sur deux. Les boutons physiques passent, eux, par
+  `nav_context.json` côté serveur : les deux chemins doivent rester d'accord.
 
 **Fichiers** : `scripts/nouveautes.py`, `scripts/rss_ingest/ingest.py` (appel en fin
 d'ingestion, jamais bloquant), `web/lecteur/radio.php` (`action=nouveautes`),
@@ -1039,6 +1053,35 @@ deux canvas (`#noel-fond`, `#noel-ciel` : un seul skin actif à la fois).
 
 ---
 
+### 🔴 Z17 — Un long travail lancé depuis Apache vit et meurt avec Apache
+
+**Le piège** : tout processus lancé par PHP (`shell_exec`, même via `sudo`, même avec
+`&`) reste dans le **groupe de contrôle d'`apache2.service`**. Au prochain arrêt d'Apache —
+une mise à jour de paquets suffit — systemd le tue (`Killing process … with signal
+SIGKILL`). Il hérite aussi du `/tmp` **privé** d'Apache (PrivateTmp) : un journal écrit là
+est invisible en SSH et effacé au redémarrage, et un montage fait depuis là est invisible
+du reste du système.
+
+**Ce que ça a coûté** (TICKET-160, 2026-12-12) : la sauvegarde durcie échouait depuis des
+semaines sans rien inscrire ; l'admin affichait celle d'août comme si tout allait bien.
+
+**Règles** :
+
+- un travail de plus de quelques secondes déclenché depuis l'admin part dans une **unité
+  systemd transitoire** (`systemd-run --unit=… --collect`), et PHP n'en lit que l'état
+  (`systemctl is-active`) ;
+- journal et avancement dans `data/`, jamais dans `/tmp` ;
+- une erreur, **même imprévue**, s'inscrit dans le fichier d'état : `try/except` large et
+  `finally` pour défaire ce qui a été fait (montage) ;
+- pas de durée maximale fixe pour un travail dont la durée dépend des données : détecter
+  le **blocage** (plus rien ne progresse), pas l'écoulement du temps ;
+- tuer un pipeline, c'est tuer son **groupe de processus** (`start_new_session` +
+  `killpg`), sinon `dd` et `gzip` survivent à `bash`.
+
+**Test de garde** : `scripts/test_backup.py`, smoke test §5.
+
+---
+
 ## 5. Dette de test — zones sans garde automatique
 
 Par ordre d'urgence. C'est la liste de travail de ce document.
@@ -1051,6 +1094,7 @@ Par ordre d'urgence. C'est la liste de travail de ce document.
 | Z4 écran — cause du gel | Le battement **date** le gel, il ne l'**explique** pas. La cause reste à établir sur l'instantané du prochain épisode. | TICKET-127 |
 | Z3 boutons | Prouver qu'un appui produit une action (pas juste « service actif »). **Partiellement couvert** depuis le 2026-08-17 : le smoke test vérifie que `signaler_activite()` est présent et que `wtype` est installé, mais pas qu'un appui déclenche bien sa commande MPD. | TICKET-132 |
 | Z7 hors réseau | Lecture d'un podcast local, réseau coupé | — |
+| Z15 enchaînement réel | La **règle** est testée (`test_enchainement.js`, smoke §3), pas l'enchaînement réel : une fin d'épisode jouée jusqu'au bout, puis le bouton physique dans la liste. Le smoke test ne peut pas jouer une piste sans déranger l'écoute. | TICKET-162 |
 | ~~Z9 intégrité~~ | ✅ **couvert** depuis le 2026-08-17 : `check_integrity.py` intégré au smoke test §9, sous `timeout 25`. Il existait depuis longtemps mais n'était lancé qu'à la main, donc jamais. ⚠️ **Le tri par gravité est essentiel** : le script classe en `ERR` autant « un épisode du catalogue sans son fichier » (cassé → `fail`) que « des fichiers hors catalogue » (poids mort → `warn`). Sans ce tri, 9 podcasts retirés de la config faisaient passer 359 lignes en `ERR` et la suite entière au rouge, alors que tout fonctionnait. | — |
 | Z11 domotique | Cohérence lumière entre `domotique.php` et `lecteur/index.html` | — |
 | ~~Z14 dalle tactile~~ | ✅ **couvert** depuis le 2026-10-18 : le smoke test §1 prouve la présence du contrôleur sur le bus, l'existence du nœud d'entrée et compte les décrochages. La garde répond à la question qu'on a mis une heure à se poser. | TICKET-156 |

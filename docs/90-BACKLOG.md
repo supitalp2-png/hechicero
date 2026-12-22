@@ -232,6 +232,28 @@ journée. Autonomie mesurée : **4 h 15** de la pleine charge à l'arrêt.
         parce qu'un programme réel a 10 à 15 dB de facteur de crête là où une sinusoïde
         en a 3 — un test à la sinusoïde surestime donc toujours le plafond utilisable.
 
+- [ ] TICKET-162 — IHM — La lecture depuis Nouveautés n'enchaîne pas dans la liste (2026-12-22)
+      - **Besoin** (Thomas) : lancé depuis Nouveautés/Novedades, un épisode doit être suivi
+        du suivant **de la liste**, pas de celui du podcast.
+      - **Cause** : l'enchaînement en fin d'épisode est fait par la page (`refreshStatus`)
+        et prend toujours le suivant dans le podcast. Constat au passage : c'est **aussi
+        le cas des Favoris** — suivant/précédent suivent leur liste, la fin d'épisode non.
+      - **Décisions** (validées) : liste **figée au clic** (une sortie à 80 % ne fait rien
+        sauter) ; **arrêt en fin de liste** ; retour → écran Nouveautés ; une liste par
+        langue ; « précédent » retrouve l'épisode d'avant même sorti de la liste.
+      - **Réalisation** : même mécanisme que les favoris — `nav_context.json` accepte le
+        mode `nouveautes` (`radio.php`, `NAV_MODES_LISTE`), donc les **boutons physiques**
+        suivant/précédent naviguent dans la même liste. Règle de fin d'épisode isolée dans
+        `suiteEnFinEpisode()` ; `LISTES_QUI_ENCHAINENT = ['nouveautes']`.
+      - ❓ **Favoris** : laissés au comportement d'origine en fin d'épisode, en attente de
+        décision. Ajouter `'favoris'` à `LISTES_QUI_ENCHAINENT` suffit (le test s'adapte).
+      - **Garde** : `scripts/test_enchainement.js` (10 cas, exécute la fonction extraite de
+        la page ; l'ancien comportement en fait tomber 4), lancé par le smoke §3 si `node`
+        est installé. L'enchaînement réel reste manuel (dette de test, Z15).
+      - ⏳ À valider sur la radio : 2 fins d'épisode depuis Nouveautés (suivant de la
+        liste, puis arrêt après le dernier), boutons physiques, retour ; une fin d'épisode
+        depuis un podcast (inchangée).
+
 - [x] TICKET-161 — IHM — Écran distant presque inutilisable, et mode distant (2026-12-12)
       - **Besoin** (Thomas) : utiliser l'IHM depuis un PC ou un téléphone, en réseau
         local ou par le VPN Free (jamais depuis Internet), pour la **montrer** et pour
