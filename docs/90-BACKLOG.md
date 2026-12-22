@@ -232,7 +232,7 @@ journée. Autonomie mesurée : **4 h 15** de la pleine charge à l'arrêt.
         parce qu'un programme réel a 10 à 15 dB de facteur de crête là où une sinusoïde
         en a 3 — un test à la sinusoïde surestime donc toujours le plafond utilisable.
 
-- [ ] TICKET-161 — IHM — Écran distant presque inutilisable, et mode distant (2026-12-12)
+- [x] TICKET-161 — IHM — Écran distant presque inutilisable, et mode distant (2026-12-12)
       - **Besoin** (Thomas) : utiliser l'IHM depuis un PC ou un téléphone, en réseau
         local ou par le VPN Free (jamais depuis Internet), pour la **montrer** et pour
         **tester et piloter** la radio sans VNC. **Sans aucune régression sur la radio.**
@@ -275,8 +275,8 @@ journée. Autonomie mesurée : **4 h 15** de la pleine charge à l'arrêt.
       - **Garde** : le risque est que la radio se croie distante ; elle cesserait alors
         de battre, et le contrôle de fraîcheur du battement (smoke §5) échouerait. Smoke
         §3 vérifie que `distant.html` est servi.
-      - ⏳ Pas encore vu rendu : à valider depuis le PC (réseau local) et le téléphone
-        (VPN), dans les deux affichages ; et sur la radio, que rien n'a changé.
+      - ✅ Validé par Thomas le 2026-12-12 : PC et téléphone, mini-lecteur, menu Skin ;
+        radio inchangée.
 
 - [ ] TICKET-160 — sauvegarde — Le ghost échouait sans le dire (2026-12-12)
       - **Symptôme** : impossible de faire une sauvegarde durcie depuis l'admin. Dernière
@@ -545,6 +545,16 @@ journée. Autonomie mesurée : **4 h 15** de la pleine charge à l'arrêt.
         reconstruit l'initramfs, une minute).
       - 📌 À reverifier après chaque mise à jour touchant `rpd-plym-splash` ou
         `plymouth` — le paquet repose le thème par défaut sans prévenir.
+      - 🔁 **Récidive le 2026-12-21** : `rpd-plym-splash` 0.48 → 0.49 le 2026-12-06,
+        thème actif revenu à `pix`, thème `hechicero` intact (fichiers du 25/06). Même
+        correctif. Constaté seulement au redémarrage suivant, deux semaines plus tard.
+      - **Correctif durable** : crochet apt `DPkg::Post-Invoke`
+        (`scripts/install_plymouth_garde.sh`) qui remet `hechicero` après toute
+        opération dpkg si le thème a changé — ne fait jamais échouer apt. Smoke §1 :
+        `fail` si le thème actif n'est pas `hechicero`, `warn` si le crochet manque ou
+        diffère du dépôt. Doc : `20-SETUP_SYSTEME.md` §3.4.
+      - ⏳ À observer : la prochaine version de `rpd-plym-splash` doit laisser une ligne
+        « splash hechicero rétabli » dans `journalctl -t hechicero-plymouth`.
 
 - [ ] TICKET-154 — 🔴 BLOQUANT — Après mise à jour, une sortie éteinte ne se rallume plus (2026-09-16)
       - **Symptôme** : depuis la mise à jour de Raspberry Pi OS du 2026-09-16 17:17,
@@ -1103,6 +1113,7 @@ dans [`75-NON_REGRESSION.md`](75-NON_REGRESSION.md).
 
 | # | Sujet |
 |---|---|
+| 161 | Mode distant : piloter et montrer l'IHM depuis un PC ou un téléphone |
 | 145 | Activer ou désactiver une webradio, comme un podcast |
 | 144 | Après l'arrêt de l'OS, rien ne protège les cellules |
 | 143 | `recalibrer_table_batterie.py` produit une table absurde |

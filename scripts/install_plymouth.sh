@@ -42,3 +42,5 @@ sudo update-initramfs -u
 
 echo ""
 echo "=== Terminé — sudo reboot pour voir le résultat ==="
+echo "Sans le crochet apt, la prochaine mise à jour de rpd-plym-splash remettra pix :"
+echo "    bash scripts/install_plymouth_garde.sh   (TICKET-155)"

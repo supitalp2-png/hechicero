@@ -67,6 +67,22 @@ Elle est gérée par `hechicero-idle.service` (swayidle + `wlr-randr`), avec le 
 `screen_off_delay` de `web/lecteur/config.json`. Voir `70-SERVICES_SYSTEMD.md` §6 et
 `60-KIOSK_MODE.md` §3.
 
+### 3.4 Splash de démarrage et d'arrêt (TICKET-076, TICKET-155)
+
+```bash
+bash scripts/generate_plymouth.sh      # fabrique /tmp/hechicero-boot.png
+bash scripts/install_plymouth.sh       # installe et active le thème `hechicero`
+bash scripts/install_plymouth_garde.sh # crochet apt : le remet après une mise à jour
+```
+
+⚠️ Le paquet `rpd-plym-splash` remet le thème `pix` **à chaque nouvelle version**
+(0.48 en 09/2026, 0.49 en 12/2026). Le crochet `/etc/apt/apt.conf.d/99hechicero-plymouth`
+appelle `/usr/local/sbin/hechicero-plymouth-garde` (copie de `scripts/plymouth_garde.sh`)
+après chaque opération dpkg, PackageKit compris : si le thème actif n'est plus
+`hechicero`, il le remet et reconstruit l'initramfs. Journal :
+`journalctl -t hechicero-plymouth`. Le smoke test (§1) vérifie le thème actif et le
+crochet. À la main : `sudo plymouth-set-default-theme -R hechicero`.
+
 ---
 
 ## 4. Installation des dépendances

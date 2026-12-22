@@ -184,6 +184,26 @@ else
         grep -aE "error -71|not responding to setup address" | tail -3 | sed 's/^/     /'
 fi
 
+# ── TICKET-155 — le splash de démarrage est-il encore le nôtre ? ────────────
+# rpd-plym-splash remet le thème `pix` à chaque nouvelle version (09/2026, puis
+# 12/2026, vu deux semaines plus tard au redémarrage). Un crochet apt le remet ;
+# on vérifie et le thème actif, et la présence du crochet.
+theme_plymouth=$(timeout 20 plymouth-set-default-theme 2>/dev/null || true)
+if [ "$theme_plymouth" = "hechicero" ]; then
+    pass "splash de démarrage : thème hechicero actif (TICKET-155)"
+else
+    fail "splash de démarrage : thème « ${theme_plymouth:-?} » au lieu de hechicero — sudo plymouth-set-default-theme -R hechicero (TICKET-155)"
+fi
+if [ -f /etc/apt/apt.conf.d/99hechicero-plymouth ] && [ -x /usr/local/sbin/hechicero-plymouth-garde ]; then
+    if cmp -s /usr/local/sbin/hechicero-plymouth-garde "$ROOT/scripts/plymouth_garde.sh"; then
+        pass "crochet apt du splash installé et à jour (TICKET-155)"
+    else
+        warn "crochet apt du splash différent du dépôt — relancer : bash scripts/install_plymouth_garde.sh (TICKET-155)"
+    fi
+else
+    warn "crochet apt du splash absent — la prochaine mise à jour remettra pix : bash scripts/install_plymouth_garde.sh (TICKET-155)"
+fi
+
 titre "2. Backend lecteur (TICKET-114)"
 
 if php -l "$ROOT/web/lecteur/radio.php" >/dev/null 2>&1; then
@@ -377,6 +397,19 @@ print("OK %d en attente, %d affichés, %s mois, ordre %s" % (
 fi
 
 titre "3. Frontend lecteur (TICKET-114)"
+
+# ── TICKET-161 — mode distant ──────────────────────────────────────────────
+# Hors de la radio, la page bascule dans distant.html (barre + cadre) et ralentit
+# son suivi. Le risque à surveiller est l'inverse : que la RADIO se croie distante.
+# Elle perdrait sa réactivité aux boutons, sa veille et son battement de cœur —
+# c'est ce dernier qui sert de garde : le contrôle de fraîcheur du battement
+# (§5) échoue si le kiosque cesse de battre. Ici : la coquille est bien servie.
+code_d=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://localhost/lecteur/distant.html")
+if [ "$code_d" = "200" ]; then
+    pass "écran distant : distant.html servi (TICKET-161)"
+else
+    fail "écran distant : distant.html non servi (HTTP $code_d) — l'accès depuis un PC tournerait à vide (TICKET-161)"
+fi
 
 IDX="$ROOT/web/lecteur/index.html"
 for sym in "pollCatalogVersion" "refreshCatalogInPlace" "findEpisodeByAudio"; do
@@ -1224,6 +1257,29 @@ if grep -qE "^[[:space:]]*(def )?arm_hat_power_cutoff\(" "$ROOT/scripts/battery_
 else
     pass "registre 0x2d nommé pour ce qu'il fait : armer le démarrage (TICKET-128)"
 fi
+
+# ── TICKET-160 — un ghost qui meurt doit le dire ────────────────────────────
+# Le 2026-12-12, une mise à jour de paquets a redémarré Apache à 07:58 ; systemd a
+# tué la copie (« Killing process … (gzip) »), qui faisait partie d'Apache. Rien
+# dans backup_state.json, le journal effacé avec le /tmp privé d'Apache : la page
+# affichait la sauvegarde d'août comme si tout allait bien. Tests de DÉCISION en
+# mémoire (/dev/shm), sans NAS ni carte SD : copie normale, copie bloquée, NAS
+# absent, erreur imprévue — chaque échec doit être inscrit, le NAS démonté.
+BK_TEST="$ROOT/scripts/test_backup.py"
+if [ -f "$BK_TEST" ]; then
+    if sortie_bk=$(timeout 40 python3 "$BK_TEST" 2>/dev/null); then
+        pass "ghost : échecs toujours inscrits, copie bloquée détectée (TICKET-160)"
+    else
+        fail "ghost : un échec redeviendrait muet (TICKET-160)"
+        echo "$sortie_bk" | grep '❌' | head -6 | sed 's/^/     /'
+    fi
+else
+    warn "test_backup.py absent — les échecs du ghost ne sont pas couverts (TICKET-160)"
+fi
+# Et l'état réel : un ghost en échec ne doit pas passer inaperçu.
+err_bk=$(python3 -c "import json,sys; print((json.load(open(sys.argv[1])).get('durcie') or {}).get('last_validation_error') or '')" \
+         "$ROOT/data/backup_state.json" 2>/dev/null)
+[ -n "$err_bk" ] && warn "dernière sauvegarde durcie en échec : $err_bk (TICKET-160)"
 
 titre "6. Unités systemd — pièges de la zone Z2"
 
